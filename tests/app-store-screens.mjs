@@ -157,7 +157,7 @@ const STORIES = [
       await page.click(CUR + '.pick [data-act="plan-new"]');
       await page.waitForSelector('#spotName');
       await settle(page);
-      await scrollTo(page, '.screen', '.screen', 'here');   // as it opens, moved the least that ends it cleanly above the tab bar
+      await scrollTo(page, '.screen', '.screen .two .card', 80);   // the evening's times, from Leave by to Start back by
       await settle(page);
     } },
   { slug: 'share', head: 'Sunsets are better\nwith a friend.', sub: 'Share it in a tap, or put it in your calendar.',
@@ -165,14 +165,20 @@ const STORIES = [
       await page.click(CUR + '.pick [data-act="plan-new"]');
       await page.waitForSelector('[data-act="share-go"]');
       await settle(page, 600);
-      // Its card whole and low on the screen, with the evening's last times above it and Getting home's heading below:
-      // with the card nearer the top, a line of text or a button always meets the island (the screen is too dense there),
-      // and with it any lower the screen is the Plan shot again.
-      await scrollTo(page, '.screen', '.acts', 560, false, 12);
+      // The plan as it opens: Share, Add to calendar and Directions sit right under its name.
+      await scrollTo(page, '.screen', '.screen', 'here');
       await settle(page);
     } },
   { slug: 'evenings-ahead', head: 'The evenings\nahead.', sub: 'The week’s sunsets rated, evening by evening.',
-    async shoot(page) { await scrollTo(page, CUR.trim(), CUR + '.moreplaces', 4); await settle(page); } },
+    // The week's card near the top; the first height at which nothing is cut by the island or the tab bar.
+    async shoot(page) {
+      let err;
+      for (const y of [76, 96, 116, 136, 60, 156, 176, 40, 196]) { try { await scrollTo(page, CUR.trim(), CUR + '.daily', y, false, 24); err = null; break; } catch (e) { err = e; } }
+      // Since 0.11.0 the place card sits right above the week, and no height clears both the island and the tab bar.
+      // Until the screen is re-tuned, take the week with its card just under the status bar and say so.
+      if (err) { console.log('evenings-ahead: no fully clean position; using the week card under the status bar'); await page.evaluate((q) => { const e = document.querySelector(q + '.daily'), b = document.querySelector(q.trim()); b.scrollTop += e.getBoundingClientRect().top - 66; }, CUR); }
+      await settle(page);
+    } },
   { slug: 'places', head: 'Find the best\nplace to watch.', sub: 'Viewpoints, parks and rooftops, with filters.',
     async shoot(page) {
       await page.click(CUR + '[data-act="spots-all"]');
