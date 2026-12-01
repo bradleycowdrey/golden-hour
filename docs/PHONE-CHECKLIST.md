@@ -6,7 +6,9 @@ open Places, the gear, Status, and send a screenshot of that page.
 
 ## First run
 
-1. Open the app. A sample town shows an answer in words ("Go tonight", "Maybe tonight" or "Not tonight").
+1. Open the app. The first time, a welcome sheet asks you to agree to the Terms: nothing behind it responds,
+   the Terms link opens in Safari, and **Continue** puts the sheet away for good. A sample town then shows an
+   answer in words ("Go tonight", "Maybe tonight" or "Not tonight").
 2. Tap **Add my place**, then **Use my location**. Allow location when asked.
 3. Your town replaces the sample. Within about ten seconds you can read: go or not, the sunset time, and (on a
    Go or Maybe) a place with **Plan this evening**.

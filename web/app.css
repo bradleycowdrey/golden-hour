@@ -811,3 +811,33 @@ svg.horizon text { font: 500 14px var(--font); fill: rgba(255,255,255,.8); color
 
 /* 0.11.1: the times pill reads over the palest sky (4.5:1 at least) */
 .hero .atimes { background: rgba(12,8,20,.5); }
+
+/* ===== Welcome: the Terms, agreed to once. A sheet only Continue puts away. Its words scroll if they must (and
+   fade at the foot to say so); the line about the Terms and the button always stay in view. ===== */
+.sheet-back.welcoming { align-items: center; overflow: hidden;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
+.sheet.k-welcome { max-width: 420px; max-height: 100%; gap: 0; padding: 0; overflow: hidden;
+  background: radial-gradient(130% 52% at 50% 0%, rgba(238,111,79,.3), rgba(238,111,79,0) 72%), linear-gradient(#2B2036, #1B1622);
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.16), 0 24px 60px rgba(6,3,12,.5); }
+.wbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 30px 24px 18px; outline: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent); }
+.wbody:focus-visible { border-radius: 26px 26px 0 0; box-shadow: inset 0 0 0 2px #fff; }
+.wicon { display: block; width: 72px; height: 72px; margin: 0 auto 16px; border-radius: 22.5%; box-shadow: 0 10px 28px rgba(238,111,79,.32), 0 0 0 .5px rgba(255,255,255,.22); }
+.k-welcome h2 { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-align: center; text-wrap: balance; }
+.k-welcome ul { display: flex; flex-direction: column; gap: 14px; margin: 22px 0 0; padding: 0; list-style: none; }
+.k-welcome li { display: flex; align-items: flex-start; gap: 14px; font-size: 15px; line-height: 1.45; color: var(--t85); }
+.k-welcome li b { color: #fff; font-weight: 600; }
+.wi { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.08); color: var(--amber); }
+.wi svg { display: block; width: 22px; height: 22px; }
+.wfoot { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 4px 24px 22px; }
+.wfoot p { font-size: 13px; line-height: 1.45; text-align: center; color: var(--t85); }
+.wfoot a { display: inline-block; margin: -12px 0; padding: 12px 0; color: var(--cream); font-weight: 600; text-underline-offset: 3px; }
+.wfoot .btn { width: 100%; }
+@media (max-width: 360px) {
+  .wbody { padding: 20px 18px 18px; } .wfoot { padding: 2px 18px 18px; }
+  .wicon { width: 56px; height: 56px; margin-bottom: 12px; } .k-welcome h2 { font-size: 22px; } .k-welcome ul { gap: 12px; margin-top: 16px; }
+}
+@media (max-height: 520px) {
+  .wbody { padding-top: 18px; } .wicon { width: 44px; height: 44px; margin-bottom: 10px; } .k-welcome h2 { font-size: 22px; } .k-welcome ul { margin-top: 14px; }
+}
+@media (max-height: 400px) { .wicon { display: none; } }

@@ -107,14 +107,20 @@ testers). The store listing and Play Console steps are in [docs/play/README.md](
 
 ## Testing
 
-- `node --test tests/core.test.js tests/moon.test.js tests/spots.test.js`: the rules (35 tests): the rating
+- `node --test tests/core.test.js tests/moon.test.js tests/spots.test.js`: the rules (37 tests): the rating
   against golden vectors, evening and plan times, start-back time, light windows, the share link, the
-  calendar file, places ranking, and parking and toilets matching.
-- `node tests/web.test.js [screenshots-dir]`: drives the built app in a browser (Playwright, 210 checks) with
+  link to a place and its rounding, the Terms version, the calendar file, places ranking, and parking and
+  toilets matching.
+- `node tests/web.test.js [screenshots-dir]`: drives the built app in a browser (Playwright, 298 checks) with
   stand-in services. It walks the fix plan's "done when" lines and forces every failure: forecast down,
   a refresh that fails, the open map down, answering with an error note, with nothing, or after 20 seconds,
   parking lookup down, venue search down, map tiles down, location refused. Also Back from every screen,
   a touch swipe between locations, layout and tap targets at four widths, contrast, and doubled text size.
+  It opens the app as someone who has agreed to the Terms (`gh.terms` is set before the page loads, as the
+  App Store pictures do), and checks the welcome sheet on its own: first open, nothing usable or fetched
+  behind it, the keyboard, small screens, Continue remembered, an older version asked again, and a shared
+  place, plan and spot each opening after Continue. It also checks that nothing the app hands over to share
+  holds a position finer than it should, and that a friend opening a shared place asks for the same forecast.
 
 ## Not yet verified on real services
 
@@ -136,6 +142,20 @@ Open Font License.
 Using Golden Hour means agreeing to the [Terms of Use and Privacy](https://bradcowdrey.com/legal), which
 cover every app Bradley Cowdrey publishes. In short: it's free and provided as is, a forecast is not a
 promise, and you use it at your own risk.
+
+**The app asks.** The first time it opens, a welcome sheet says that forecasts and ratings can be wrong, that
+Golden Hour is not a safety tool, and that location is used only if you choose it, and asks you to agree to
+the Terms with one button, Continue. Until then nothing else can be used and nothing is fetched from any other
+service; a link someone sent you waits and opens afterwards. The Terms link stays in Settings.
+
+**The Terms version.** The agreement is remembered on the device, in the browser's `localStorage` under
+`gh.terms`, as `{ "v": "2026-12", "at": 1796126400000 }`: the Terms version agreed to, and when, in
+milliseconds. `v` is the constant `TERMS_VERSION` in `web/core.js`.
+Nothing is checked online: the app only compares what it remembered with the constant it was built with.
+Change `TERMS_VERSION` (to the year and month of the new Terms, such as `'2027-03'`) when the Terms at
+bradcowdrey.com/legal change in a way people should agree to again, then bump `VERSION` and rebuild. Everyone
+is asked once more, the next time they open that version. Leave it alone for a change nobody needs to agree
+to again, such as a corrected typo.
 
 ## License
 

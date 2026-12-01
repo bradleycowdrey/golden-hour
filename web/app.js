@@ -603,7 +603,7 @@
   const unitsSeg = () => `<div class="seg" role="group" aria-label="Which units are listed first"><button type="button" data-act="units" data-v="imperial" aria-pressed="${settings.imperialFirst}">°F · mi</button><button type="button" data-act="units" data-v="metric" aria-pressed="${!settings.imperialFirst}">°C · km</button></div>`;
   const creditsHtml = () => `<p>Golden Hour has no accounts and collects nothing. To get forecasts and places, your device sends coordinates to Open-Meteo, the open map and the map tile host; a venue search sends what you type to Photon. Ratings are a forecast, not a promise: the first two days are the most reliable.</p>
       <p>Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), air quality from CAMS. Maps: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Venue search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>. Towns from <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Sun and moon after SunCalc.</p>
-      <p><a href="https://github.com/bradleycowdrey/golden-hour" target="_blank" rel="noopener">Source</a> · <a href="https://bradcowdrey.com/legal" target="_blank" rel="noopener">Terms and privacy</a> · Free and open source, by <a href="https://bradcowdrey.com" target="_blank" rel="noopener">Bradley Cowdrey</a> · ${esc(VERSION)}</p>`;
+      <p><a href="https://github.com/bradleycowdrey/golden-hour" target="_blank" rel="noopener">Source</a> · <a href="${G.TERMS_URL}" target="_blank" rel="noopener">Terms and privacy</a> · Free and open source, by <a href="https://bradcowdrey.com" target="_blank" rel="noopener">Bradley Cowdrey</a> · ${esc(VERSION)}</p>`;
 
   // ---------- Places (the tab): your locations, and Add ----------
   /** The answer in words: "Go tonight", "Maybe tomorrow", "Not tonight", "Skip Wednesday". */
@@ -1075,7 +1075,7 @@
   }
   function drawSheet(focus) {
     const back = $('#sheetback');
-    if (!back) return;
+    if (!back || welcome) return;
     const sh = S.sheet;
     const html = !sh ? '' : sh.kind === 'day' ? daySheet() : sh.kind === 'spot' ? spotSheet() : sh.kind === 'pick' ? pickSheet() : sh.kind === 'settings' ? settingsSheet() : '';
     document.body.classList.toggle('sheet-open', !!html);
@@ -2147,7 +2147,7 @@
   // A sheet: a tap outside it closes it; on a day, a sideways swipe moves between evenings.
   {
     const backdrop = $('#sheetback'); let swipe = null;
-    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) back(); });
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop && !welcome) back(); });
     backdrop.addEventListener('touchstart', (e) => { swipe = e.touches.length === 1 && S.sheet && S.sheet.kind === 'day' ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
     backdrop.addEventListener('touchend', (e) => {
       if (!swipe) return;
@@ -2183,6 +2183,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (welcome) return welcomeKey(e);
     if (e.key === 'Enter' && e.target.id === 'newItem') return ACT['item-add']();
     if (S.sheet) {
       if (e.key === 'Escape') back();
@@ -2229,6 +2230,58 @@
     }).catch(() => { /* the app works without it */ });
   }
 
+  // ---------- Welcome: the Terms, agreed to once, before anything else ----------
+  // Until Continue is tapped nothing else can be used and nothing is asked of any service: no forecast, no places,
+  // no map. A link someone was sent waits in the address and opens afterwards. What is remembered is {v, at}
+  // under gh.terms; a build with a different G.TERMS_VERSION asks once more. Nothing is checked online.
+  let welcome = null;   // while the sheet is up: what Continue does
+  function welcomeHtml() {
+    const line = (icon, html) => `<li><span class="wi" aria-hidden="true">${icon}</span><span>${html}</span></li>`;
+    return `<div class="sheet k-welcome" id="sheet" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeText welcomeTerms" tabindex="-1">
+      <div class="wbody" id="welcomeBody" tabindex="-1">
+        <img class="wicon" src="icon.svg" width="72" height="72" alt="">
+        <h2 id="welcomeTitle">Welcome to Golden Hour</h2>
+        <ul id="welcomeText">
+          ${line(use('sunset'), 'Forecasts and ratings can be wrong. So can travel times and places.')}
+          ${line(ICON.warn, '<b>Golden Hour is not a safety tool.</b> Getting there and home, including after dark, is up to you.')}
+          ${line(BAR.places, 'Your location is used only if you choose “Use my location” or “Pin my location”.')}
+        </ul>
+      </div>
+      <div class="wfoot">
+        <p id="welcomeTerms">By continuing, you agree to the <a href="${G.TERMS_URL}" target="_blank" rel="noopener">Terms of Use and Privacy</a>.</p>
+        <button type="button" class="btn primary" data-act="agree">Continue</button>
+      </div></div>`;
+  }
+  /** Shows the welcome sheet over an empty app; settles when Continue is tapped. There is no other way out of it. */
+  function askTerms() {
+    return new Promise((done) => {
+      const back = $('#sheetback'), behind = $$('#app, #toast');
+      welcome = () => {
+        store.set('terms', { v: G.TERMS_VERSION, at: now() });
+        welcome = null;
+        back.classList.remove('welcoming'); back.hidden = true; back.innerHTML = '';
+        document.body.classList.remove('sheet-open');
+        for (const el of behind) el.toggleAttribute('inert', false);
+        done();
+      };
+      for (const el of behind) el.toggleAttribute('inert', true);
+      back.classList.add('welcoming'); back.innerHTML = welcomeHtml(); back.hidden = false;
+      document.body.classList.add('sheet-open');
+      setSky(null, null, 'welcome');
+      $('#sheet').focus({ preventScroll: true });
+    });
+  }
+  ACT.agree = () => { if (welcome) welcome(); };
+  /** Keys while the welcome sheet is up: Tab stays inside it, and Escape does nothing. */
+  function welcomeKey(e) {
+    if (e.key !== 'Tab') return;
+    const body = $('#welcomeBody'), stops = (body.scrollHeight > body.clientHeight + 1 ? [body] : []).concat($$('#sheet a[href], #sheet button'));
+    const at = stops.indexOf(document.activeElement), next = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length;
+    e.preventDefault();
+    stops[next].focus();
+  }
+  document.addEventListener('focusin', (e) => { const sh = welcome && $('#sheet'); if (sh && !sh.contains(e.target)) sh.focus({ preventScroll: true }); });
+
   // ---------- Start ----------
   async function openShared(hash) {
     const plan = G.decodePlan(hash.slice(3));
@@ -2245,6 +2298,7 @@
     } catch { /* the plan still shows without a live score */ }
   }
   async function start() {
+    if (!G.termsAgreed(store.get('terms', null))) await askTerms();
     await db.ready;
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     try { history.replaceState({ d: 0 }, ''); } catch { /* no history in this frame */ }
@@ -2280,7 +2334,7 @@
     update(p);
     for (const q of S.places) if (q !== p && Math.abs(S.places.indexOf(q) - S.places.indexOf(p)) === 1) load(q).then(() => update(q));   // the pages either side, ready to swipe to
   }
-  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#p=')) openShared(location.hash); });
+  window.addEventListener('hashchange', () => { if (!welcome && location.hash.startsWith('#p=')) openShared(location.hash); });
   window.__gh = { S, DATA, settings, render, db, card: () => sunsetCard(place(), shownEvening(place())) };   // read by tests/web.test.js
   start();
 })();

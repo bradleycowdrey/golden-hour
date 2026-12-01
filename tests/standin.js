@@ -53,4 +53,10 @@ function standIn(days) {
   return { sample, secs, forecastBody, airBody, archiveBody };
 }
 
-module.exports = { NOON, START, DENVER, BOULDER, TROMSO, OSM, NEAR, standIn };
+// What the app keeps once Continue is tapped on its welcome sheet (localStorage, gh.terms): for the tests and
+// pictures that need the app open, not the sheet. Always this build's Terms version, so changing it breaks nothing here.
+const AGREED = JSON.stringify({ v: G.TERMS_VERSION, at: NOON });
+/** Runs in the page before its own scripts: the Terms are already agreed to. */
+const agree = (kept) => { try { localStorage.setItem('gh.terms', kept); } catch { /* no storage: the sheet shows */ } };
+
+module.exports = { NOON, START, DENVER, BOULDER, TROMSO, OSM, NEAR, AGREED, agree, standIn };

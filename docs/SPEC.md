@@ -41,7 +41,7 @@ to head home) and shares it with one link, with no account.
 7. Published the way the other apps are: free, no ads, open source under the MIT licence, in the
    public repository `bradleycowdrey/golden-hour`, served by GitHub Pages at
    bradcowdrey.com/golden-hour, credited "Bradley Cowdrey · bradcowdrey.com", with the terms at
-   bradcowdrey.com/legal.
+   bradcowdrey.com/legal. The app asks everyone to agree to them the first time it opens (10.3).
 
 ## 3. Releases and cut lines
 
@@ -669,6 +669,7 @@ button.
 
 | State | What the user sees |
 | --- | --- |
+| First open, or the Terms have a newer version than the one agreed to | The welcome sheet, over an empty app: "Welcome to Golden Hour"; that forecasts and ratings can be wrong; that Golden Hour is not a safety tool; that location is used only if you choose it; "By continuing, you agree to the Terms of Use and Privacy" (a link to bradcowdrey.com/legal that opens outside the app); and one button, Continue. It is a modal dialog with no close button: Escape, Back and a tap outside do nothing, and the keyboard's focus stays inside it. Until Continue, nothing is fetched from any other service, and a link that was opened (`#l=`, `#s=`, `#p=`) waits in the address and opens afterwards |
 | First run | A bundled sample city's page labelled "Sample", with "Add a place", which opens search and "Use my location" |
 | Location refused | "Search for a place instead." Nothing else changes |
 | Loading | Card skeletons on the sky |
@@ -771,7 +772,11 @@ snapshots key [placeId, date]
 cache     key url       { url, body, fetchedAt }
 ```
 
-Settings and the unit order stay in `localStorage`.
+Settings and the unit order stay in `localStorage`, under keys that start `gh.`. So does the agreement to
+the Terms: `gh.terms` holds `{ v, at }`, the Terms version agreed to and when. `v` is compared with
+`TERMS_VERSION` in `core.js` each time the app opens; anything else, or nothing, shows the welcome sheet
+(10.3). Nothing is checked online. Change the constant when the Terms change in a way people should agree
+to again.
 
 ### 11.3 Network, cache and budget
 

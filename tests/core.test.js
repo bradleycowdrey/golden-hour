@@ -410,3 +410,11 @@ test('a shared place: no finer than 0.01°, about a kilometre, and it still open
   for (const bad of ['', 'Denver', 'Denver~39.74', 'Denver~~', '~39.74~-104.99~UTC', 'Denver~91~0~UTC', 'Denver~0~181~UTC', 'Denver~north~west~UTC', 'Denver~1e2~5~UTC', 'Denver~39.74~-104.99abc~UTC', '%E0%A4%A'])
     assert.equal(G.decodePlace(bad), null, `"${bad}" is not a place`);
 });
+
+test('the Terms: agreed to once, and asked again when the version changes', () => {
+  assert.match(G.TERMS_VERSION, /^\d{4}-\d{2}$/);
+  assert.equal(G.TERMS_URL, 'https://bradcowdrey.com/legal');
+  assert.equal(G.termsAgreed({ v: G.TERMS_VERSION, at: 1 }), true, 'what Continue stores is agreement');
+  for (const kept of [null, undefined, '', G.TERMS_VERSION, true, {}, { at: 1 }, { v: '2025-01', at: 1 }, { v: G.TERMS_VERSION + ' ', at: 1 }])
+    assert.equal(G.termsAgreed(kept), false, `${JSON.stringify(kept)} is not agreement to these Terms`);
+});

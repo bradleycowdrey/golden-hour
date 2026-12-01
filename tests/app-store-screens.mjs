@@ -19,7 +19,7 @@ import { createRequire } from 'node:module'; import { fileURLToPath } from 'node
 import { compose, THEMES } from '../design/app-store/store-frame.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(path.join(execSync('npm root -g').toString().trim(), 'playwright')); }
-const { NOON, DENVER, BOULDER, OSM, NEAR, standIn } = require('./standin.js');
+const { NOON, DENVER, BOULDER, OSM, NEAR, AGREED, agree, standIn } = require('./standin.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.join(root, 'docs'), OUT = path.join(root, 'docs/app-store');
@@ -54,6 +54,8 @@ async function app() {
     userAgent: IPHONE.ua, colorScheme: 'dark', locale: 'en-US', timezoneId: 'America/Denver', serviceWorkers: 'block' });
   // The iPhone app's side of the page: its message handler, which opens Calendar's own sheet.
   await ctx.addInitScript(() => { window.webkit = { messageHandlers: { goldenHour: { postMessage() {} } } }; });
+  // The Terms already agreed to, as on a phone that has opened the app before: the pictures show the app, not its welcome sheet.
+  await ctx.addInitScript(agree, AGREED);
   await ctx.route(/open-meteo\.com|openfreemap\.org|overpass|photon\.komoot/, (route) => {
     const url = new URL(route.request().url());
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });

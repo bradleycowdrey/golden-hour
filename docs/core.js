@@ -710,6 +710,14 @@
     return lines.map(fold).join('\r\n') + '\r\n';
   }
 
+  // ---------- The Terms (bradcowdrey.com/legal) ----------
+  /** The Terms this build was made for. The app asks everyone to agree to them once, before anything else, and
+      remembers it. Change this when the Terms change in a way people should agree to again: everyone is then
+      asked once more, the next time the app opens. Nothing is checked online. (README, "Terms and privacy".) */
+  const TERMS_VERSION = '2026-12', TERMS_URL = 'https://bradcowdrey.com/legal';
+  /** Whether what the app remembered ({v, at}, or nothing) is agreement to these Terms. */
+  const termsAgreed = (kept) => !!kept && typeof kept === 'object' && kept.v === TERMS_VERSION;
+
   // ---------- A sample forecast, clearly labelled, for when live data can't load ----------
   /** Deterministic hourly data in the forecast's shape, with a different evening each day, so the app has
       something honest to show offline and in previews. */
@@ -744,7 +752,7 @@
     tempText, windText, distanceText, prefersImperial, cToF,
     travelMinutes, bufferMinutes, planTimes, startBackBy, lightWindows, answerOf, nearQuery, matchNear, placesAnswerOk, bringList, mergeItems, moonAt, moonEvening, moonDistance, nextPhase, SYNODIC,
     toBase64Url, fromBase64Url, encodePlan, decodePlan, spotsQuery, rankSpots, spotReason, encodeSpot, decodeSpot, SPOT_CAT, MAX_LINK, ics, fold, sampleForecast,
-    coarse, encodePlace, decodePlace,
+    coarse, encodePlace, decodePlace, TERMS_VERSION, TERMS_URL, termsAgreed,
   };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GH = api;
 })(typeof self !== 'undefined' ? self : this);

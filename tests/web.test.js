@@ -13,7 +13,7 @@ const G_decode = (text) => { const sp = G.decodeSpot(text.split('#s=')[1] || '')
 
 const ROOT = path.join(__dirname, '..', 'docs');
 const SHOTS = process.argv[2];
-const { NOON, DENVER, BOULDER, TROMSO, OSM, NEAR, standIn } = require('./standin.js');   // NOON: 12:00 in Denver, 20 June
+const { NOON, DENVER, BOULDER, TROMSO, OSM, NEAR, AGREED, agree, standIn } = require('./standin.js');   // NOON: 12:00 in Denver, 20 June
 const HOUR = 3600000, MIN = 60000;
 
 let passed = 0, failed = 0;
@@ -50,7 +50,11 @@ const server = http.createServer((req, res) => {
     const o = opts || {};
     const context = o.context || await browser.newContext({ viewport: o.viewport || { width: 390, height: 844 }, locale: 'en-US', timezoneId: 'America/Denver', serviceWorkers: 'block',
       permissions: ['clipboard-read', 'clipboard-write'].concat(o.geo ? ['geolocation'] : []), geolocation: o.geo || undefined, deviceScaleFactor: 1 });
+    const requests = [];   // everything this context asks for, from anywhere
+    context.on('request', (r) => requests.push(r.url()));
     if (!o.context) {
+      // The Terms are already agreed to, as for someone who has opened the app before; `welcome` leaves the sheet to show.
+      if (!o.welcome) await context.addInitScript(agree, AGREED);
       await context.addInitScript(() => {
         window.__shares = [];
         navigator.share = async (d) => { window.__shares.push({ title: d.title || '', text: d.text || '', url: d.url || '', files: (d.files || []).map((f) => `${f.name}|${f.type}|${f.size}`) }); };
@@ -92,8 +96,8 @@ const server = http.createServer((req, res) => {
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) problems.push(m.text()); });
     page.on('pageerror', (e) => problems.push(String(e)));
     await page.goto(BASE + (o.hash || ''));
-    await page.waitForSelector('#view .hero, #view .card');
-    return { page, context };
+    await page.waitForSelector(o.welcome ? '#sheet.k-welcome' : '#view .hero, #view .card');
+    return { page, context, requests };
   }
   const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); } };
   const text = (page, sel) => page.locator(sel).first().innerText();
@@ -752,6 +756,7 @@ const server = http.createServer((req, res) => {
   // ---------- 12. The service worker: the app opens with no network at all ----------
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US', timezoneId: 'America/Denver' });
+    await context.addInitScript(agree, AGREED);
     const page = await context.newPage();
     await page.goto(BASE);
     await page.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true));
@@ -876,7 +881,165 @@ const server = http.createServer((req, res) => {
     await context.close();
   }
 
-  // ---------- 14. The build ----------
+  // ---------- 14. The welcome sheet: the Terms, agreed to once, before anything else ----------
+  const TERMS_KEPT = () => JSON.parse(localStorage.getItem('gh.terms'));
+  const ours = (reqs) => reqs.filter((u) => !/^(data|blob):/.test(u) && !u.startsWith(BASE));   // anything asked of another site
+  /** What is on screen and usable while the welcome sheet is up. */
+  const welcomeState = (page) => page.evaluate(() => {
+    const sh = document.querySelector('#sheet.k-welcome'), q = (s) => (sh ? sh.querySelector(s) : null), box = (e) => e.getBoundingClientRect();
+    if (!sh) return null;
+    const btn = q('[data-act="agree"]'), terms = q('#welcomeTerms'), a = q('#welcomeTerms a'), body = q('#welcomeBody');
+    const label = (ids) => (ids || '').split(' ').map((id) => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim()).join(' ');
+    return { role: sh.getAttribute('role'), modal: sh.getAttribute('aria-modal'), name: label(sh.getAttribute('aria-labelledby')), says: label(sh.getAttribute('aria-describedby')),
+      buttons: Array.from(sh.querySelectorAll('button')).map((b) => b.textContent.trim()), links: Array.from(sh.querySelectorAll('a')).map((l) => [l.textContent.trim(), l.href, l.target, l.rel]),
+      focusInside: sh.contains(document.activeElement), behindInert: document.querySelector('#app').hasAttribute('inert'), behindEmpty: !document.querySelector('#view').children.length && !document.querySelector('#bar').children.length,
+      started: window.__gh.S.places.length > 0, kept: localStorage.getItem('gh.terms'), hash: location.hash,
+      inView: [btn, terms, a].every((e) => box(e).top >= 0 && box(e).bottom <= window.innerHeight && box(e).left >= 0 && box(e).right <= window.innerWidth),
+      sheetInView: box(sh).top >= 0 && box(sh).bottom <= window.innerHeight, scrolls: body.scrollHeight > body.clientHeight + 1, bodyShown: body.clientHeight,
+      wide: document.documentElement.scrollWidth - window.innerWidth, covers: document.elementFromPoint(4, 4) === document.querySelector('#sheetback') };
+  });
+  {
+    const before = net.calls.length;
+    const { page, context, requests } = await open({ welcome: true });
+    const w = await welcomeState(page);
+    check(!!w && w.role === 'dialog' && w.modal === 'true' && w.name === 'Welcome to Golden Hour', 'first open: a welcome sheet, a modal dialog named “Welcome to Golden Hour”');
+    check(/Forecasts and ratings can be wrong/.test(w.says) && /Golden Hour is not a safety tool\. Getting there and home, including after dark, is up to you\./.test(w.says) && /Your location is used only if you choose/.test(w.says),
+      'it says forecasts and ratings can be wrong, that Golden Hour is not a safety tool, and that location is only used if you choose it');
+    check(/By continuing, you agree to the Terms of Use and Privacy\.$/.test(w.says) && w.links.length === 1 && w.links[0].join('|') === 'Terms of Use and Privacy|https://bradcowdrey.com/legal|_blank|noopener', 'and “By continuing, you agree to the Terms of Use and Privacy.”, linked to bradcowdrey.com/legal');
+    check(w.buttons.join('|') === 'Continue', 'one button, Continue, and no way to close it');
+    check(w.behindInert && w.behindEmpty && !w.started && w.covers, 'nothing behind it is there to use: the app has not started, and what is under the sheet is switched off');
+    check(w.kept === null, 'nothing is remembered until Continue');
+    check(ours(requests).length === 0 && net.calls.length === before, `first open asks nothing of any other site (${requests.length} requests, all to this one)`);
+    check(w.focusInside && w.inView && w.sheetInView && w.wide <= 0 && !w.scrolls, 'it fits a phone: the sheet, the Terms line and Continue are all in view, with nothing to scroll');
+    await layout(page, 'welcome (phone)');
+    // Contrast: the sheet is photographed with its words hidden, and every line is held against the brightest point behind it.
+    await page.evaluate(() => Promise.all(document.querySelector('#sheet').getAnimations().map((a) => a.finished)));   // once it has slid in
+    const lines = await page.evaluate(() => {
+      const out = [], walker = document.createTreeWalker(document.querySelector('#sheet'), NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const el = n.parentElement, cs = getComputedStyle(el), range = document.createRange();
+        range.selectNodeContents(n);
+        const b = range.getBoundingClientRect();   // the words themselves, not the whole of the button or line they sit in
+        if (n.textContent.trim() && b.width) out.push({ text: n.textContent.trim().slice(0, 30), color: cs.color, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), box: [b.left, b.top, b.right, b.bottom] });
+      }
+      for (const el of document.querySelectorAll('#sheet *')) { if (/^(svg|img)$/i.test(el.tagName)) el.style.visibility = 'hidden'; else { el.style.color = 'transparent'; el.style.textDecorationColor = 'transparent'; } }
+      return out;
+    });
+    const bare = (await page.screenshot()).toString('base64');
+    const worst = await page.evaluate(async ([png, lines]) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      let worst = { ratio: 99, need: 4.5, text: '' };
+      for (const l of lines) {
+        const [x0, y0, x1, y1] = l.box.map(Math.round), px = g.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data;
+        let bl = -1, bd = 2;   // the brightest and the darkest point behind the line
+        for (let i = 0; i < px.length; i += 16) { const v = lum([px[i], px[i + 1], px[i + 2]]); if (v > bl) bl = v; if (v < bd) bd = v; }
+        const m = l.color.match(/[\d.]+/g).map(Number), a = m.length > 3 ? m[3] : 1, need = l.size >= 24 || (l.size >= 18.66 && l.weight >= 700) ? 3 : 4.5;
+        // Light words over a dark sheet are judged against its brightest point; the dark word on the button against the button's darkest.
+        const light = lum(m) > 0.4, back = light ? bl : bd, c = lum(m) * a + back * (1 - a), ratio = (Math.max(c, back) + 0.05) / (Math.min(c, back) + 0.05);
+        if (ratio / need < worst.ratio / worst.need) worst = { ratio, need, text: l.text };
+      }
+      return worst;
+    }, [bare, lines]);
+    check(worst.ratio >= worst.need, `welcome: text contrast at least ${worst.need}:1 against the sheet behind it (worst ${worst.ratio.toFixed(2)}:1, “${worst.text}”)`);
+    await page.reload();
+    await page.waitForSelector('#sheet.k-welcome');
+    await page.waitForFunction(() => document.querySelector('.sky .layer.in'));
+    await shot(page, 'phone-welcome');
+    // It can't be put away: not by Escape, not by a tap outside it, not by Back.
+    await page.keyboard.press('Escape');
+    await page.mouse.click(6, 6); await page.mouse.click(384, 838);
+    await page.evaluate(() => { history.pushState({ d: 1 }, ''); history.back(); });
+    await page.waitForTimeout(200);
+    const still = await welcomeState(page);
+    check(!!still && still.kept === null && !still.started && page.url() === BASE, 'Escape, a tap outside and Back leave it where it is');
+    // The keyboard: Tab goes round inside the sheet and nowhere else; Enter on Continue agrees.
+    const stops = [];
+    for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) { await page.keyboard.press(key); stops.push(await page.evaluate(() => { const e = document.activeElement; return document.querySelector('#sheet').contains(e) ? (e.textContent || '').trim() : 'OUTSIDE'; })); }
+    check(stops.join('|') === 'Terms of Use and Privacy|Continue|Terms of Use and Privacy|Continue|Terms of Use and Privacy', `Tab and Shift+Tab stay inside the sheet (${stops.join(', ')})`);
+    // The link opens outside the sheet, in a window of its own, and agrees to nothing.
+    await context.route('https://bradcowdrey.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Terms</title>' }));
+    const [terms] = await Promise.all([context.waitForEvent('page'), page.click('#welcomeTerms a')]);
+    await terms.waitForLoadState();
+    check(terms.url() === 'https://bradcowdrey.com/legal' && !!(await welcomeState(page)) && (await welcomeState(page)).kept === null, 'the Terms open in a window of their own; the sheet stays, and nothing is agreed by reading them');
+    await terms.close();
+    await page.bringToFront();
+    await page.focus('#sheet [data-act="agree"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(CUR + '.hero .ans');
+    const kept = await page.evaluate(TERMS_KEPT);
+    check(kept && kept.v === G.TERMS_VERSION && kept.v === '2026-12' && Math.abs(kept.at - NOON) < 1000, `Continue remembers the agreement: gh.terms = {"v":"${kept && kept.v}","at":…}`);
+    check(await page.locator('#sheetback').isHidden() && await page.locator('#sheet').count() === 0 && !(await page.evaluate(() => document.querySelector('#app').hasAttribute('inert') || document.querySelector('#toast').hasAttribute('inert'))), 'the sheet is gone and the app is switched back on');
+    check((await text(page, CUR + '.hero h2')).includes('Sample') && net.calls.length === before, 'and the app opens as it always has: the sample town, with nothing fetched');
+    await page.click(CUR + '[data-act="add-place"]');
+    check(await page.locator('#q').isVisible(), 'and works');
+    await page.reload();
+    await page.waitForSelector(CUR + '.hero .ans');
+    check(await page.locator('#sheet').count() === 0, 'opened again, it does not ask again');
+    await page.click(CUR + '[data-act="settings"]');
+    check(await page.locator('#sheet .foot a[href="https://bradcowdrey.com/legal"]').innerText() === 'Terms and privacy', 'the Terms link in Settings is still there');
+    await page.keyboard.press('Escape');
+    // A later version of the Terms: asked once more, with the places kept and nothing fetched meanwhile.
+    await addPlace(page, 'Denv');
+    await waitPlaces(page);
+    for (const old of ['{"v":"2025-01","at":1}', '"yes"', '{not json']) {
+      await page.evaluate((v) => localStorage.setItem('gh.terms', v), old);
+      const calls = net.calls.length;
+      await page.reload();
+      await page.waitForSelector('#sheet.k-welcome');
+      await page.waitForTimeout(300);
+      const again = await welcomeState(page);
+      check(again.behindEmpty && !again.started && net.calls.length === calls, `agreement kept as ${old} is not agreement to these Terms: it asks again, and fetches nothing while it waits`);
+      await page.click('#sheet [data-act="agree"]');
+      await page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Denver'; });
+      check((await page.evaluate(TERMS_KEPT)).v === G.TERMS_VERSION && await page.locator('.page').count() === 1, 'Continue: the new version is remembered, and the places are as they were');
+    }
+    await context.close();
+  }
+  // Small and awkward screens: Continue never falls off the screen; the words above it scroll when they must.
+  for (const [name, viewport] of [['small phone', { width: 320, height: 568 }], ['very small phone', { width: 320, height: 480 }], ['phone on its side', { width: 568, height: 320 }], ['tablet', { width: 820, height: 1180 }], ['desktop', { width: 1280, height: 800 }]]) {
+    const { page, context } = await open({ welcome: true, viewport });
+    const w = await welcomeState(page);
+    check(w.inView && w.sheetInView && w.wide <= 0, `welcome on a ${name} (${viewport.width} × ${viewport.height}): the Terms line and Continue are in view, and nothing runs off the side`);
+    if (w.scrolls) {
+      await page.keyboard.press('Tab');
+      const onWords = await page.evaluate(() => document.activeElement.id === 'welcomeBody');
+      await page.keyboard.press('End');
+      await page.waitForTimeout(150);
+      const seen = await page.evaluate(() => { const b = document.querySelector('#welcomeBody'), last = b.querySelector('li:last-child').getBoundingClientRect(), box = b.getBoundingClientRect(); return last.bottom <= box.bottom + 1 && b.scrollTop > 0; });
+      check(onWords && seen && w.bodyShown >= 60, `welcome on a ${name}: the words scroll, by touch or by keyboard, down to the last line`);
+    }
+    await layout(page, `welcome (${name})`);
+    await shot(page, `welcome-${name.replace(/ /g, '-')}`);
+    await context.close();
+  }
+  // A link someone was sent waits behind the sheet, with nothing fetched, and opens after Continue.
+  {
+    const link = 'l=' + G.encodePlace({ name: 'Boulder', lat: BOULDER.latitude, lon: BOULDER.longitude, tz: 'America/Denver' });
+    const spot = 's=' + G.encodeSpot({ name: 'Linger', lat: 39.7597, lon: -105.0113, cat: 'dining', kind: 'Restaurant', effort: 'low' });
+    for (const [what, hash, arrived] of [
+      ['a shared place', link, async (page) => { await page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Boulder' && document.querySelector('.page[aria-current="true"] .hero .ans'); }, null, { timeout: 15000 }); return (await text(page, CUR + '.hero .ans')).trim() === 'Go tonight'; }],
+      ['a shared plan', sharedUrl.split('#')[1], async (page) => { await page.waitForSelector('.timeline'); await page.waitForFunction(() => document.querySelector('.planans'), null, { timeout: 15000 }); return (await text(page, '.hero h2')).trim() === 'Inspiration Point' && /shared with you/.test(await text(page, '.hero')); }],
+      ['a shared place to watch from', spot, async (page) => { await page.waitForSelector('#sheet .spothero'); return (await text(page, '#sheet .spothero h2')).trim() === 'Linger' && /Shared with you/.test(await text(page, '#sheet .spothero')); }],
+    ]) {
+      const before = net.calls.length;
+      const { page, context, requests } = await open({ welcome: true, time: GO, hash: '#' + hash });
+      await page.waitForTimeout(600);
+      const w = await welcomeState(page);
+      check(!!w && w.behindEmpty && !w.started && w.hash === '#' + hash && ours(requests).length === 0 && net.calls.length === before, `${what}, opened for the first time: the welcome sheet first, the link kept, and nothing asked of any other site`);
+      await page.reload();
+      await page.waitForSelector('#sheet.k-welcome');
+      check((await welcomeState(page)).hash === '#' + hash, `${what}: the link survives a reload of the sheet`);
+      await page.click('#sheet [data-act="agree"]');
+      check(await arrived(page), `${what}: Continue opens what the link points to`);
+      check(net.calls.length > before || what === 'a shared place to watch from', `${what}: only then is anything fetched`);
+      await context.close();
+    }
+  }
+
+  // ---------- 15. The build ----------
   {
     const web = path.join(__dirname, '..', 'web'), version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim();
     for (const f of ['index.html', 'app.css', 'core.js']) check(fs.readFileSync(path.join(web, f), 'utf8') === fs.readFileSync(path.join(ROOT, f), 'utf8'), `docs/${f} is the build of web/${f}`);
