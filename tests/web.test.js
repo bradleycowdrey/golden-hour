@@ -194,6 +194,8 @@ const server = http.createServer((req, res) => {
   const answerOf = (r, when) => (r.verdict === 'go' ? `Go ${when}` : r.verdict === 'maybe' ? `Maybe ${when}` : `Not ${when}`);
   const shares = (page) => page.evaluate(() => window.__shares);
   const waitPlaces = (page) => page.waitForFunction(() => { const g = window.__gh, d = g.DATA[g.S.current]; return d && d.spots && typeof d.spots === 'object' && d.near && typeof d.near === 'object'; }, null, { timeout: 15000 });
+  /** The times at the place on top of the page (Inspiration Point), `day` days after 23 June: what every screen shows. */
+  const pickTimesOn = (day) => G.eveningTimes(G.solarNoonGuess(2026, 6, 23 + day, OSM[0].lon), OSM[0].lat, OSM[0].lon);
   const reset = () => Object.assign(net, { forecast: 'ok', geocode: 'ok', tiles: 'ok', overpass: 'ok', near: 'ok', photon: 'ok' });
 
   // ---------- 1. First run: the sample, and the answer in ten seconds ----------
@@ -202,7 +204,7 @@ const server = http.createServer((req, res) => {
     check((await text(page, CUR + '.hero h2')).includes('Sample'), 'first run: a sample town, labelled Sample');
     check(/^(Go|Maybe|Not) tonight$/.test((await text(page, CUR + '.hero .ans')).trim()), 'first run: the top of the page is the answer in words');
     check(/Sunset \d+:\d\d/.test(norm(await text(page, CUR + '.hero .atimes'))), 'first run: one time under it');
-    check(await page.locator(CUR + '.hero .score, ' + CUR + '.hero .stars').count() === 0, 'no score or stars on the first screen');
+    check(/^\d\.\d\s+of 5$/.test(norm(await text(page, CUR + '.hero .hscore')).trim()) && await page.locator(CUR + '.hero .dial .arc').count() === 1 && await page.locator(CUR + '.hero .stars').count() === 0, 'the score sits beside the answer, on one line, with no stars');
     check(net.calls.length === 0, 'first run: nothing is fetched until a place is chosen');
     const tabs = (await page.locator('#bar .barbtn span').allInnerTexts()).map((t) => t.trim());
     check(tabs.join('|') === 'Today|Plans|Places' && await page.locator('#bar .barbtn[aria-current="page"]').innerText() === 'Today', 'the bar: Today, Plans, Places, with the one you are on marked');
@@ -244,7 +246,7 @@ const server = http.createServer((req, res) => {
     check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(exp.times.sunset)}`, 'a Not tonight shows the sunset time and no “be there by”');
     check(await page.locator(CUR + '.pick [data-act="plan-new"]').innerText() === `Plan ${nextName}` && !/this evening/.test(await text(page, CUR + '.pick')), `the button plans ${nextName}, not this evening`);
     check(await page.locator(CUR + '.pick .srow[data-act="spot-open"]').count() === 0 && await page.locator(CUR + '.moreplaces .srow').count() === 0, 'no place is pushed on a Not tonight');
-    check(/^Updated \d+:\d\d (am|pm) · Refresh$/.test(norm(await text(page, CUR + '.hero .upd')).trim()), 'when the forecast was updated, with Refresh');
+    check(/^Updated \d+:\d\d (am|pm) · Refresh$/.test(norm(await text(page, CUR + '.upd')).trim()), 'when the forecast was updated, with Refresh');
     check(await page.locator('.page[aria-current="true"] .small').filter({ hasText: 'Add another place to swipe between them' }).count() === 1, 'with one location, a line says how to get more to swipe between');
     await layout(page, 'not tonight (phone)'); await contrast(page, 'not tonight');
     await shot(page, 'phone-not-tonight');
@@ -270,7 +272,13 @@ const server = http.createServer((req, res) => {
     const exp = expectedDenver(0, 3), r = exp.rating;
     check(r.verdict === 'go', 'the stand-in forecast makes 23 June a Go');
     check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight' && (await text(page, CUR + '.hero .reason')).trim() === r.reason, 'the answer and its reason are the core’s for the same forecast');
-    check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(exp.times.sunset)} · be there by ${fmt(exp.times.bestStart - 20 * MIN)}`, 'one time: sunset, and be there by 20 minutes before the best light');
+    const pickT = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, OSM[0].lon), OSM[0].lat, OSM[0].lon);   // the place on top: its own times, as its plan shows
+    check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(pickT.sunset)} · be there by ${fmt(pickT.bestStart - 20 * MIN)}`, 'one time: sunset, and be there by 20 minutes before the best light');
+    const pf = norm(await text(page, CUR + '.pick .pfacts')).replace(/\s+/g, ' ');
+    check(/Leave by \d+:\d\d pm/.test(pf) && /Golden hour/.test(pf) && pf.includes(`Start back by ${fmt(pickT.lastLight - 5 * MIN)}`), 'the place on top says when to leave, the golden hour and when to start back');
+    check(/Parking and toilets nearby/.test(await text(page, CUR + '.pick .srow')) && await page.locator(CUR + '.pick a.btn').innerText() === 'Directions', 'with parking and toilets on its row, and Directions beside the plan button');
+    check(norm(await text(page, CUR + '.daily')).includes(`Sunset is about ${fmt(pickT.sunset)} all week`), 'the week says the same sunset time as the top');
+    check((await page.locator(CUR + 'button.day .ic small').allInnerTexts()).every((w) => ['Great', 'Good', 'Maybe', 'Skip'].includes(w.trim())), 'each evening has one word: Great, Good, Maybe or Skip');
     check(/Outlook|Forecast|typical|°/.test(await text(page, CUR + '.hero')) === false, 'no “Outlook”, “Forecast”, “(typical)” or compass degrees on the answer');
     check((await text(page, CUR + '.pick .srow .n')).trim() === 'Inspiration Point' && (await text(page, CUR + '.pick [data-act="plan-new"]')).trim() === 'Plan this evening', 'one place: the top easy-to-reach one, with Plan this evening');
     check(await page.locator(CUR + '.dt').count() === 0 && await page.locator(CUR + '[data-act="details-toggle"]').getAttribute('aria-expanded') === 'false', 'the score and the tiles are one tap down, under Why');
@@ -279,11 +287,11 @@ const server = http.createServer((req, res) => {
     await layout(page, 'go evening (phone)'); await contrast(page, 'go evening');
     await shot(page, 'phone-today');
     await page.click(CUR + '[data-act="details-toggle"]');
-    check((await text(page, CUR + '.scorecard .big')).trim() === r.score.toFixed(1) && (await text(page, CUR + '.scorecard')).includes(`${r.colourClass} colour · ${r.colour} of 100`), `Why shows the score (${r.score.toFixed(1)}) and the colour class`);
+    check((await text(page, CUR + '.scorecard .big')).trim() === r.score.toFixed(1) && (await text(page, CUR + '.scorecard')).includes(`${r.colourClass} colour`) && !/of 100/.test(await text(page, CUR + '.scorecard')), `Why shows the score (${r.score.toFixed(1)}) and the colour class`);
     const strip = norm(await text(page, CUR + '.times'));
-    check(['goldenStart', 'bestStart', 'sunset', 'afterglowEnd', 'lastLight'].every((k) => strip.includes(fmt(exp.times[k]))), 'and the five times, to the minute');
+    check(['goldenStart', 'bestStart', 'sunset', 'afterglowEnd', 'lastLight'].every((k) => strip.includes(fmt(pickT[k]))), 'and the five times, to the minute');
     check(await page.locator(CUR + '.dt').count() === 15 && await page.evaluate(() => localStorage.getItem('gh.details')) === 'true', 'and every tile; the choice is remembered');
-    check(/flat horizon/.test(await text(page, CUR + '.daily, ' + CUR + '.card:has(.evpath)')), 'a note says times assume a flat horizon');
+    check(/flat horizon/.test(await text(page, CUR + '.card:has(.evpath)')), 'a note says times assume a flat horizon');
     await shot(page, 'phone-why');
     await page.click(CUR + '[data-act="details-toggle"]');
     // The week
@@ -295,9 +303,10 @@ const server = http.createServer((req, res) => {
     await page.waitForSelector('#sheet .sh-head');
     const e1 = expectedDenver(1, 3);
     check((await text(page, '#sheet .ans')).trim() === answerOf(e1.rating, 'tomorrow') && await page.locator('#sheet .dt').count() === 15 && await page.locator('#sheet .light').count() === 1, 'tapping an evening opens its sheet: the answer, the light, the score and every tile');
+    const l1 = pickTimesOn(1);
     const light = norm(await text(page, '#sheet .light'));
-    check(light.includes(`Golden hour ${fmt(e1.times.goldenStart)} to ${fmt(e1.times.afterglowEnd)}`) && light.includes(`Blue hour ${fmt(e1.times.afterglowEnd)} to ${fmt(e1.times.lastLight)}`) && /sets to the north-west/.test(light), 'golden hour, blue hour and where the sun sets');
-    check(light.includes(`Decide by ${fmt(e1.times.bestStart - 20 * MIN - 3 * HOUR)}`) && /Wind \d+ mph/.test(light), 'a decide-by time three hours before, with the wind');
+    check(light.includes(`Golden hour ${fmt(l1.goldenStart)} to ${fmt(l1.afterglowEnd)}`) && light.includes(`Blue hour ${fmt(l1.afterglowEnd)} to ${fmt(l1.lastLight)}`) && /sets to the north-west/.test(light), 'golden hour, blue hour and where the sun sets');
+    check(light.includes(`Decide by ${fmt(l1.bestStart - 20 * MIN - 3 * HOUR)}`) && /Wind \d+ mph/.test(light), 'a decide-by time three hours before, with the wind');
     await layout(page, 'day sheet (phone)');
     await shot(page, 'phone-day-sheet');
     await page.click('#sheet [data-act="sheet-step"][data-d="1"]');
@@ -374,7 +383,7 @@ const server = http.createServer((req, res) => {
     check(await page.locator('[data-act="share-update"]').count() === 0, 'once sent, there is nothing left to update');
     // Travel time and home-by.
     await page.fill('#travelMin', '45'); await page.locator('#travelMin').dispatchEvent('change');
-    check(/about 45 min/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave by');
+    check(/45 min drive/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave by');
     await page.fill('#homeBy', '19:00'); await page.locator('#homeBy').dispatchEvent('change');
     check(/To be home by 7:00 pm, start back by/.test(norm(await text(page, '.home'))) && /minutes before the sun sets/.test(await text(page, '.home')), 'a home-by time that doesn’t fit says when you would have to start back');
     await page.fill('#homeBy', '23:00'); await page.locator('#homeBy').dispatchEvent('change');
@@ -516,21 +525,21 @@ const server = http.createServer((req, res) => {
     await page.click('#bar [data-act="open-list"]');
     await page.fill('#q', 'Denv'); await page.waitForSelector('.result'); await page.click('.result');
     await page.waitForFunction(() => /Couldn’t reach the forecast/.test((document.querySelector('.page[aria-current="true"] .hero') || {}).textContent || ''), null, { timeout: 20000 });
-    const t0 = expectedDenver(0, 3).times;
-    check(norm(await text(page, CUR + '.hero .atimes')).includes(`Sunset ${fmt(t0.sunset)}`) && await page.locator(CUR + '.hero [data-act="retry"]').isVisible(), 'forecast down: says so, still gives the sunset time, and offers Try again');
+    const t0 = pickTimesOn(0);
+    check(norm(await text(page, CUR + '.hero .atimes')).includes(`Sunset ${fmt(t0.sunset)}`) && await page.locator(CUR + '[data-act="retry"] >> nth=0').isVisible(), 'forecast down: says so, still gives the sunset time, and offers Try again');
     await page.waitForSelector(CUR + '.moreplaces .srow', { timeout: 15000 });
     check((await page.locator(CUR + '.moreplaces .srow .n').allInnerTexts()).map((t) => t.trim()).includes('Inspiration Point'), 'forecast down: the places still load');
     await shot(page, 'phone-forecast-down');
     net.forecast = 'ok';
-    await page.click(CUR + '.hero [data-act="retry"]');
+    await page.click(CUR + '[data-act="retry"] >> nth=0');
     await page.waitForSelector(CUR + '.hero .ans', { timeout: 15000 });
     check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'Try again brings the answer');
     // Then it goes down again, seven hours later: the last forecast stays, marked.
     net.forecast = 'down';
     await page.clock.setFixedTime(new Date(GO + 7 * HOUR + 5 * MIN));
-    await page.click(CUR + '.hero [data-act="retry"]');
-    await page.waitForFunction(() => /Couldn’t refresh/.test((document.querySelector('.page[aria-current="true"] .hero .upd') || {}).textContent || ''), null, { timeout: 20000 });
-    check(/^Couldn’t refresh\. Updated 7 h ago · Try again$/.test(norm(await text(page, CUR + '.hero .upd')).trim()) && await page.locator(CUR + '.hero .ans').isVisible(), 'a failed refresh keeps the last forecast, marked “Couldn’t refresh. Updated 7 h ago · Try again”');
+    await page.click(CUR + '[data-act="retry"] >> nth=0');
+    await page.waitForFunction(() => /Couldn’t refresh/.test((document.querySelector('.page[aria-current="true"] .upd') || {}).textContent || ''), null, { timeout: 20000 });
+    check(/^Couldn’t refresh\. Updated 7 h ago · Try again$/.test(norm(await text(page, CUR + '.upd')).trim()) && await page.locator(CUR + '.hero .ans').isVisible(), 'a failed refresh keeps the last forecast, marked “Couldn’t refresh. Updated 7 h ago · Try again”');
     await shot(page, 'phone-stale');
     // Status says what failed.
     await page.click(CUR + '[data-act="settings"]');

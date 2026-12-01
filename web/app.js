@@ -217,7 +217,11 @@
   /** Ten evenings from today, in the place's own calendar; the first six rated when the forecast covers them. */
   function evenings(p, opts) {
     const today = localDate(now(), p.tz), out = [];
-    for (let i = 0; i < 10; i++) out.push(eveningOn(p, addDays(today, i), opts));
+    // Times are those at the place on top of the page (when there is one), so the page, the week, a day's sheet,
+    // the place and its plan all agree to the minute. The rating stays the location's forecast.
+    const best = opts && opts.at ? null : bestPlace(p);
+    const o = best && best.lat != null ? Object.assign({}, opts, { at: { lat: best.lat, lon: best.lon } }) : opts;
+    for (let i = 0; i < 10; i++) out.push(eveningOn(p, addDays(today, i), o));
     return out;
   }
   /** When an evening is over: last light, or local midnight when twilight lasts all night. */
@@ -870,7 +874,7 @@
     const r = ev.rating;
     const range = rangeText(r);
     return `<section class="card scorecard"><p class="eyebrow">${TI.colour}<span>The rating</span></p>
-      <div class="tonight"><span class="big num">${scoreText(r)}</span><span class="tl2"><b class="c-${r.colourClass.toLowerCase()}">${r.colourClass} colour · ${r.colour} of 100</b>
+      <div class="tonight"><span class="big num">${scoreText(r)}</span><span class="tl2"><b class="c-${r.colourClass.toLowerCase()}">${r.colourClass} colour</b>
         <span class="small">${range.charAt(0).toUpperCase() + range.slice(1)} out of 5${r.tier === 'outlook' ? '. Three to five days out, so it could change' : ''}.</span></span></div>${deltaLine(p, ev)}</section>`;
   }
   function whyFold(ev, p) {
@@ -878,22 +882,44 @@
     if (!r) return '';
     const open = store.get('details', false);
     const head = `<section class="fold"><button type="button" class="foldrow" data-act="details-toggle" aria-expanded="${open}">
-        <span class="ft"><b>Why</b><small>${scoreText(r)} of 5 · ${r.colourClass} colour · the evening’s times</small></span>
+        <span class="ft"><b>Why ${scoreText(r)}</b><small>What the score is made of, and the evening’s times</small></span>
         <span class="fa">${open ? 'Hide' : 'Show'}</span><span class="chev${open ? ' up' : ''}">${SP.chev}</span></button></section>`;
     return open ? `${head}${scoreCard(ev, p)}${eveningCard(ev, p)}${tilesHtml(ev, p)}` : head;
   }
 
-  /** The answer: go or not, why, and one time. */
+  /** The evening's times at one spot on one date. */
+  function timesAt(spot, date) {
+    const [y, m, d] = ymd(date);
+    return G.eveningTimes(G.solarNoonGuess(y, m + 1, d, spot.lon), spot.lat, spot.lon);
+  }
+  /** The times the top of the page shows: the chosen place's own, so the page, the place and the plan agree to the minute. */
+  function shownTimes(p, ev) {
+    return ev.times;   // evenings() already uses the chosen place's times
+  }
+
+  /** The answer: go or not, the score, why, and one time. */
   function answerBlock(ev, p, evs) {
-    const r = ev.rating, t = ev.times, next = r.verdict === 'skip' ? nextGood(evs, ev) : null;
+    const r = ev.rating, t = shownTimes(p, ev), next = r.verdict === 'skip' ? nextGood(evs, ev) : null;
     const tail = r.verdict === 'skip' ? (next ? ` Try ${esc(dayName(next.date, true))}.` : '') : r.tier === 'outlook' ? ' Could change.' : '';
-    return `<p class="ans" aria-hidden="true">${icon(r)}<span>${esc(answerText(ev))}</span></p>
+    // The rating is the picture: the sun's arc over the horizon, filled as far as the score, with the number inside.
+    const frac = Math.max(0.04, Math.min(1, r.score / 5)), L = Math.PI * 104, a = Math.PI * frac;
+    const sx = (130 - 104 * Math.cos(a)).toFixed(1), sy = (124 - 104 * Math.sin(a)).toFixed(1);
+    const dial = `<div class="dial v-${r.verdict}" aria-hidden="true"><svg viewBox="0 0 260 140" focusable="false">
+        <defs><linearGradient id="dialg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#EE6F4F"/><stop offset=".55" stop-color="#F9B15E"/><stop offset="1" stop-color="#FFE29A"/></linearGradient>
+          <radialGradient id="dialsun"><stop offset="0" stop-color="#FFF6D8"/><stop offset=".45" stop-color="#FFD27A"/><stop offset="1" stop-color="#FFD27A" stop-opacity="0"/></radialGradient></defs>
+        <path class="trk" d="M26 124A104 104 0 0 1 234 124" fill="none" stroke-width="10" stroke-linecap="round"/>
+        <path class="arc" d="M26 124A104 104 0 0 1 234 124" fill="none" stroke="url(#dialg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(L * frac).toFixed(1)} ${(L + 20).toFixed(1)}"/>
+        <circle class="glow" cx="${sx}" cy="${sy}" r="20" fill="url(#dialsun)"/><circle class="sun" cx="${sx}" cy="${sy}" r="7.500"/>
+        <line class="hz" x1="6" y1="134" x2="254" y2="134" stroke-width="1.500" stroke-linecap="round"/></svg>
+      <p class="hscore c-${r.colourClass.toLowerCase()}"><b class="num">${scoreText(r)}</b><span> of 5</span></p></div>`;
+    return `${dial}<p class="ans" aria-hidden="true"><span>${esc(answerText(ev))}</span></p>
       <p class="reason" aria-hidden="true">${esc(r.reason)}${tail}</p>
       <p class="atimes" aria-hidden="true"><b>Sunset ${esc(timeText(t.sunset, p.tz))}</b>${r.verdict === 'skip' ? '' : ` · be there by ${esc(timeText(t.bestStart - 20 * MIN, p.tz))}`}</p>`;
   }
   function spokenAnswer(ev, p, evs) {
     const r = ev.rating, next = r.verdict === 'skip' ? nextGood(evs, ev) : null;
-    return `${p.name}. ${answerText(ev)}. ${r.reason}${next ? ` Try ${dayName(next.date, true)}.` : ''} Sunset ${timeText(ev.times.sunset, p.tz)}${r.verdict === 'skip' ? '' : `, be there by ${timeText(ev.times.bestStart - 20 * MIN, p.tz)}`}.`;
+    const t = shownTimes(p, ev);
+    return `${p.name}. ${answerText(ev)}, ${scoreText(r)} out of 5. ${r.reason}${next ? ` Try ${dayName(next.date, true)}.` : ''} Sunset ${timeText(t.sunset, p.tz)}${r.verdict === 'skip' ? '' : `, be there by ${timeText(t.bestStart - 20 * MIN, p.tz)}`}.`;
   }
   function updatedLine(p) {
     const d = DATA[p.id] || {};
@@ -927,10 +953,20 @@
           <span class="sl"><span class="n">${esc(answerText(next))}</span><span class="r">Sunset ${esc(timeText(next.times.sunset, p.tz))}. ${esc(next.rating.reason)}</span></span><span class="chev">${SP.chev}</span></button>
         <div class="cta"><button type="button" class="btn primary" data-act="plan-new" data-date="${next.date}">Plan ${esc(dayName(next.date, true))}</button></div></section>`;
     }
-    const best = bestPlace(p);
+    const best = bestPlace(p), f = (ms) => esc(timeText(ms, p.tz));
+    let facts = '';
+    if (best && ev.times.state !== 'none') {
+      const walkIn = best.cat === 'own' ? (best.walkIn != null ? best.walkIn : 5) : WALK_OF_SPOT(best);
+      const pt = G.planTimes(ev.times, { walkIn, travel: best.travel || 0, buffer: G.bufferMinutes(r.score, weekdayOf(ev.date)) });
+      const w = G.lightWindows(ev.times), short = (ms) => f(ms).replace(/\s?[ap]m$/i, '');
+      facts = `<div class="pfacts"><span><small>Leave by</small><b class="num">${f(pt.leaveBy)}</b></span>
+        ${w ? `<span><small>Golden hour</small><b class="num">${short(w.golden[0])}–${short(w.golden[1])}</b></span>` : ''}
+        ${ev.times.state === 'ok' ? `<span><small>Start back by</small><b class="num">${f(G.startBackBy(pt, walkIn))}</b></span>` : ''}</div>
+        <p class="small pnote">${[ev.x && ev.x.apparent != null ? `${two(G.tempText(ev.x.apparent, settings.imperialFirst))} at sunset` : '', best.wheelchair === 'yes' ? 'step-free' : best.wheelchair === 'no' ? 'not step-free' : '', ev.times.state === 'ok' ? `dark by ${f(ev.times.lastLight)}` : ''].filter(Boolean).join(' · ')}</p>`;
+    }
     return `<section class="card pick"><p class="eyebrow">${best && best.cat === 'own' ? 'Your spot' : 'Where to watch'}</p>
-      ${best ? spotRow(best, p) : placesState(p)}
-      <div class="cta"><button type="button" class="btn primary" data-act="plan-new" data-date="${ev.date}"${best ? ` data-id="${esc(best.id)}"` : ''}>Plan ${esc(planWord(ev))}</button></div></section>`;
+      ${best ? spotRow(best, p, null, null, null, nearText(p, best)) : placesState(p)}${facts}
+      <div class="cta two-up"><button type="button" class="btn primary" data-act="plan-new" data-date="${ev.date}"${best ? ` data-id="${esc(best.id)}"` : ''}>Plan ${esc(planWord(ev))}</button>${best && best.lat != null ? `<a class="btn" target="_blank" rel="noopener" href="${esc(directionsUrl(best))}">Directions</a>` : ''}</div></section>`;
   }
   /** A few more places under the one on top, and the way in to all of them. None is pushed on a Not tonight. */
   function morePlaces(p, ev) {
@@ -941,25 +977,27 @@
     if (s) { picks.push(...s.easy.slice(0, 2), ...s.dining.slice(0, 1)); if (r && r.verdict === 'go') picks.push(...s.adventurous.slice(0, 1)); }
     // With an answer, the first place is already on top; without one (no forecast yet) the places still show here.
     const rows = picks.filter((x) => !r || !best || x.id !== best.id).slice(0, 3);
-    return `<section class="card moreplaces"><p class="eyebrow">${r ? 'More places' : 'Where to watch'}</p>${rows.length ? rows.map((x) => spotRow(x, p)).join('') : r && best ? '' : placesState(p)}${all}</section>`;
+    return `<section class="card moreplaces"><p class="eyebrow">${r ? 'More places' : 'Where to watch'}</p>${rows.length ? rows.map((x) => spotRow(x, p, null, null, null, /nearby/.test(nearText(p, x)) ? nearText(p, x) : '')).join('') : r && best ? '' : placesState(p)}${all}</section>`;
   }
   function weekCard(p, evs) {
     const later = evs.find((e) => !e.rating && e.day > 5), today = localDate(now(), p.tz);
-    return `<section class="card daily"><p class="eyebrow">${TI.cal}<span>The evenings ahead</span><span class="sp"></span><button type="button" class="link" data-act="share-week" data-place="${esc(p.id)}">Share</button></p>
-      <div class="days">${evs.filter((e) => e.rating || e.times.state === 'none' || e.day <= 5).map((e) => dayRow(e, p)).join('')}
-        ${later ? `<div class="day later"><span class="why">${esc(dayName(later.date, true))}, ${esc(dateText(later.date))} and beyond: too early for colour</span></div>` : ''}</div>
-      <label class="anydate"><span>Another date</span><input type="date" id="anyDate" data-place="${esc(p.id)}" min="${today}" max="${addDays(today, 366)}" aria-label="See the sunset times on another date"></label>
-      <p class="small muted" data-gap>Tap an evening for more. Three to five days out could change. Sunset times are exact for any date.</p></section>`;
+    const rated = evs.some((e) => e.rating), unrated = evs.find((e) => !e.rating && e.times.state !== 'none');
+    return `<section class="card daily"><p class="eyebrow">${TI.cal}<span>The evenings ahead</span><span class="sp"></span><button type="button" class="link" data-act="share-week" data-place="${esc(p.id)}">Share the week</button></p>
+      <div class="days">${evs.filter((e) => (rated ? e.rating || e.times.state === 'none' : e.day <= 5)).map((e) => dayRow(e, p)).join('')}
+        ${rated && unrated ? `<div class="day later"><span class="why">${esc(dayName(unrated.date, true))} onwards: too early for colour</span></div>` : !rated && later ? `<div class="day later"><span class="why">${esc(dayName(later.date, true))}, ${esc(dateText(later.date))} and beyond: too early for colour</span></div>` : ''}</div>
+      <label class="anydate"><span class="btn">Pick another date</span><input type="date" id="anyDate" data-place="${esc(p.id)}" min="${today}" max="${addDays(today, 366)}" aria-label="See the sunset times on another date"></label>
+      <p class="small muted" data-gap>${evs[0].times.sunset != null ? `Sunset is about ${esc(timeText(evs[0].times.sunset, p.tz))} all week. ` : ''}Tap an evening for its times. Three to five days out could change.</p></section>`;
   }
 
   /** One place's page: the answer, one time, one place and the way to plan it; then why, more places and the week. */
   function pageHtml(p) {
     const d = DATA[p.id] || {}, evs = evenings(p), f = focusDay(p, evs), ev = evs[f], r = ev.rating;
-    const head = `${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : ''}<h2>${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}</h2>
+    const head = `${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : ''}<button type="button" class="circle herogear" data-act="settings" aria-label="Settings">${BAR.gear}</button><h2>${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}</h2>
       <p class="when">${esc(dayName(ev.date, true))}, ${esc(dateText(ev.date))}${p.region ? ` · ${esc(p.region)}` : ''}</p>`;
     let hero;
+    const upd = updatedLine(p);
     if (ev.times.state === 'none') hero = `<section class="hero">${head}<p class="none">No sunset here on this date</p><p class="reason">${ev.times.polar === 'day' ? 'The sun stays up all night.' : 'The sun stays below the horizon.'}</p></section>`;
-    else if (r) hero = `<section class="hero answer v-${r.verdict}" aria-label="${esc(spokenAnswer(ev, p, evs))}">${head}${answerBlock(ev, p, evs)}${updatedLine(p)}</section>`;
+    else if (r) hero = `<section class="hero answer v-${r.verdict}" aria-label="${esc(spokenAnswer(ev, p, evs))}">${head}${answerBlock(ev, p, evs)}${/stale/.test(upd) ? upd : ''}</section>`;
     else if (d.error) hero = `<section class="hero">${head}<p class="none">${d.error === 'ceiling' ? 'Refreshing again tomorrow' : 'Couldn’t reach the forecast'}</p>
       <p class="atimes"><b>Sunset ${esc(timeText(ev.times.sunset, p.tz))}</b> · be there by ${esc(timeText(ev.times.bestStart - 20 * MIN, p.tz))}</p>
       <div class="cta"><button type="button" class="btn white" data-act="retry">Try again</button></div></section>`;
@@ -970,8 +1008,8 @@
     const sample = p.sample ? `<section class="card ask"><h3>This is a sample forecast</h3><p>Add where you are to see the real one.</p><div class="row" data-gap><button type="button" class="btn white" data-act="add-place">Add my place</button></div></section>` : '';
     const lone = !p.sample && S.places.length === 1 ? '<span>Add another place to swipe between them. </span>' : '';
     return `<div class="two"><div class="col">${hero}${warns}${pickCard(p, ev, evs)}${sample}${howWasIt(p, evs)}</div>
-      <div class="col">${whyFold(ev, p)}${ev.times.state === 'none' ? '' : morePlaces(p, ev)}${weekCard(p, evs)}</div></div>
-      <p class="small pagefoot">${lone}<button type="button" class="link" data-act="settings">Settings, units and credits</button></p>`;
+      <div class="col">${weekCard(p, evs)}${ev.times.state === 'none' ? '' : morePlaces(p, ev)}${whyFold(ev, p)}</div></div>
+      <div class="pagefoot">${r && !/stale/.test(upd) ? upd : ''}${lone ? `<p class="small">${lone}</p>` : ''}</div>`;
   }
 
   // ---------- Sheets: a day, a place, the place picker and Settings, over whatever is showing ----------
@@ -979,7 +1017,7 @@
   function lightCard(ev, tz, deciding) {
     const t = ev.times, w = G.lightWindows(t), f = (ms) => esc(timeText(ms, tz));
     if (!w) return '';
-    const rows = [`<li><span><b>Golden hour ${f(w.golden[0])} to ${f(w.golden[1])}</b><br><span class="small muted">Low, warm light: the time for portraits.</span></span></li>`];
+    const rows = [`<li><span><b>Golden hour ${f(w.golden[0])} to ${f(w.golden[1])}</b><br><span class="small muted">The sun low and warm, through sunset${t.sunset != null ? ` at ${f(t.sunset)}` : ''} and into the afterglow.</span><br><span class="small muted">Low, warm light: the time for portraits.</span></span></li>`];
     if (w.blue) rows.push(`<li><span><b>Blue hour ${f(w.blue[0])} to ${f(w.blue[1])}</b><br><span class="small muted">Soft blue light after the glow fades, then dark.</span></span></li>`);
     if (t.azimuth != null) rows.push(`<li><span>The sun sets to the ${esc(compass(t.azimuth))} (${pointOf(t.azimuth)}, ${Math.round(t.azimuth)}°).</span></li>`);
     if (deciding && ev.rating && ev.day <= 1) {
@@ -991,7 +1029,7 @@
   function daySheet() {
     const sh = S.sheet, p = place(sh.placeId);
     if (!p) return '';
-    const today = localDate(now(), p.tz), ev = eveningOn(p, sh.date), r = ev.rating, t = ev.times, d = DATA[p.id] || {};
+    const today = localDate(now(), p.tz), bp = bestPlace(p), ev = eveningOn(p, sh.date, bp && bp.lat != null ? { at: { lat: bp.lat, lon: bp.lon } } : undefined), r = ev.rating, t = ev.times, d = DATA[p.id] || {};
     const arrow = (n, on) => `<button type="button" class="circle sm" data-act="sheet-step" data-d="${n}" aria-label="${n < 0 ? 'The evening before' : 'The next evening'}"${on ? '' : ' disabled'}>${n < 0 ? '‹' : '›'}</button>`;
     const head = `<div class="sh-head"><button type="button" class="done" data-act="sheet-close">Done</button><h2 id="sheetTitle">${esc(dayName(sh.date, true))}, ${esc(dateText(sh.date))}</h2><span class="nav">${arrow(-1, sh.date > today)}${arrow(1, sh.date < addDays(today, 366))}</span></div>`;
     if (t.state === 'none') return `${head}<section class="hero sheethero"><p class="when">${esc(p.name)}</p><p class="none">No sunset here on this date</p></section>`;
@@ -1110,17 +1148,17 @@
       the colour, and the colour class over the sunset time. */
   function dayRow(ev, p) {
     const label = ev.day === 0 ? 'Today' : ev.day === 1 ? 'Tomorrow' : dayName(ev.date, true), short = ev.day === 0 ? 'Today' : dayName(ev.date);
-    const mark = !ev.rating || ev.rating.verdict !== 'go' ? '' : ev.rating.score >= 4.5 ? 'Great' : 'Good';
-    const d = `<span class="d">${esc(short)}${mark ? `<small class="best">${mark}</small>` : ''}</span>`;
-    const sunset = ev.times.sunset == null ? '' : esc(timeText(ev.times.sunset, p.tz));
+    const word = !ev.rating ? '' : ev.rating.verdict !== 'go' ? answerShort(ev.rating) : Number(scoreText(ev.rating)) >= 4.5 ? 'Great' : 'Good';
+    const d = `<span class="d">${esc(short)}</span>`;
+    const st = ev.times;
+    const sunset = st.sunset == null ? '' : esc(timeText(st.sunset, p.tz));
     if (ev.times.state === 'none') return `<div class="day none">${d}<span class="why">No sunset here on this date</span><span class="hi"></span></div>`;
     if (!ev.rating) return `<div class="day none">${d}<span class="why">${ev.day > 5 ? 'Too early to call' : 'No forecast yet'}</span><span class="hi"><span>Sunset ${sunset}</span></span></div>`;
     const r = ev.rating, out = r.tier === 'outlook', cls = r.colourClass.toLowerCase();
     return `<button type="button" class="day${out ? ' outlook' : ''}" data-act="day" data-date="${ev.date}" data-place="${esc(p.id)}" aria-label="${esc(label)}. ${esc(answerShort(r))}. ${esc(r.reason)}">${d}
-      <span class="ic v ${r.verdict}" aria-hidden="true">${icon(r)}<small>${answerShort(r)}</small></span>
-      <span class="sc num" aria-hidden="true">${scoreText(r)}</span>
-      <span class="cbar" aria-hidden="true"><i class="f-${cls}" data-w="${Math.max(3, r.colour)}"></i></span>
-      <span class="hi" aria-hidden="true"><b class="c-${cls}">${r.colourClass}</b><span>${sunset}</span></span></button>`;
+      <span class="ic v ${r.verdict}" aria-hidden="true">${icon(r)}<small class="best">${word}</small></span>
+      <span class="cbar" aria-hidden="true"><i class="f-${r.verdict === 'go' ? cls : 'muted'}" data-w="${Math.max(4, Math.round(r.score * 20))}"></i></span>
+      <span class="sc num" aria-hidden="true">${scoreText(r)}</span></button>`;
   }
 
   // ---------- Plans ----------
@@ -1145,7 +1183,7 @@
       const chip = r ? `<span class="v ${r.verdict}">${icon(r)}${answerShort(r)}</span>` : '';
       const changed = changeText(pl.scoreAtSave, r);
       return `<button type="button" class="plan-row" data-act="plan-open" data-id="${esc(pl.id)}"><span><span class="n">${esc(pl.spot.name || 'No place yet')}</span><br>
-        <span class="r">${esc(dayName(pl.date, true))} ${esc(dateText(pl.date))}${pl.times ? ` · be there by ${esc(timeText(pl.times.meetAt, pl.tz))} · sunset ${esc(timeText(pl.times.sunset, pl.tz))}` : ''}</span>
+        <span class="r">${esc(dayName(pl.date, true))}, ${esc(dateText(pl.date))}${pl.times ? `<br>Be there by ${esc(timeText(pl.times.meetAt, pl.tz))}` : ''}</span>
         ${changed ? `<br><span class="r chg">${esc(changed)}</span>` : ''}</span><span class="sp"></span>${chip}<span aria-hidden="true">›</span></button>`;
     };
     return `<div class="row top"><h1>Plans</h1><span class="sp"></span><button type="button" class="btn white" data-act="plan-new">New plan</button></div>
@@ -1177,10 +1215,10 @@
     const start = pt.headBackBy - (o.walkIn || 0) * MIN;
     return `<div class="timeline">
       ${o.leave ? row('', pt.leaveBy, 'Leave by', o.leave) : ''}
-      ${row('', pt.meetAt, 'Be there by', o.own ? 'The time you set' : 'Settled 20 minutes before the best light')}
-      ${row('sun', pt.sunset, 'Sunset', 'Stay: the best colour often comes after the sun is down')}
+      ${row('', pt.meetAt, 'Be there by', o.own ? 'The time you set' : `${Math.round((pt.sunset - pt.meetAt) / MIN)} minutes before sunset, as the colour builds`)}
+      ${row('sun', pt.sunset, 'Sunset', 'Stay: the best colour often comes after')}
       ${row('', pt.stayUntil, 'Afterglow ends', o.twilight ? 'Twilight lasts all night here' : 'The last of the colour')}
-      ${row('', start, 'Start back by', o.twilight ? 'It stays light' : `To be back before dark at ${esc(timeText(pt.headBackBy, tz))}`)}
+      ${row('', start, 'Start back by', o.twilight ? 'It stays light' : `${o.walkIn ? `${o.walkIn} min walk · at your car` : 'Leave'} before dark at ${esc(timeText(pt.headBackBy, tz))}`)}
     </div>`;
   }
 
@@ -1220,7 +1258,7 @@
     const better = changed && mo.r && mo.r.verdict !== 'go' && p ? nextGood(evenings(p), mo.ev) : null;
     const head = `<div class="row top"><button type="button" class="btn quiet back" data-act="close-view">‹ Back</button></div>
       <section class="hero planhero"><h2>${esc(dr.spot.name || 'A new plan')}</h2>
-      <p class="when"><label class="dateline"><span class="sr">Date</span><input type="date" id="planDate" value="${dr.date}" min="${past ? dr.date : today}" max="${addDays(today, 366)}"${past ? ' disabled' : ''}></label></p></section>`;
+      <p class="when"><label class="dateline"><span class="sr">Date</span><span class="datetext" aria-hidden="true">${esc(dayName(dr.date, true))}, ${esc(dateText(dr.date))}${past ? '' : ' · change'}</span><input type="date" id="planDate" value="${dr.date}" min="${past ? dr.date : today}" max="${addDays(today, 366)}"${past ? ' disabled' : ''}></label></p></section>`;
     const coords = mo.hasPin ? `${dr.spot.lat.toFixed(5)}, ${dr.spot.lon.toFixed(5)}` : '';
     const placeCard = `<section class="card"><p class="eyebrow">The place</p>
       ${past ? '' : `<div class="box vbox"><input id="venueQ" type="search" placeholder="Find a venue by name or address" autocomplete="off" aria-label="Find a venue by name or address" value="${esc(S.view.venueQ || '')}"></div>
@@ -1238,7 +1276,7 @@
         <label class="wide">Note for whoever you share it with<input id="planNote" maxlength="200" value="${esc(dr.note || '')}" placeholder="Park in car park B" autocomplete="off"></label>
       </div>`}</section>`;
     if (!mo.pt) return `${head}<div class="two"><div class="col"><section class="card"><p class="eyebrow">The evening</p><p>No sunset here on this date.</p></section></div><div class="col">${placeCard}</div></div>`;
-    const leaveSub = dr.start ? `From ${esc(dr.start.label)}: about ${mo.travel} min${dr.travelMin != null ? '' : mo.km >= 0.2 ? ` (${dist(mo.km * 1.4)} by road, roughly)` : ''}, ${dr.walkIn} min walk in, ${mo.buffer} min to spare` : '';
+    const leaveSub = dr.start ? `From ${esc(dr.start.label)} · ${mo.travel} min drive · ${dr.walkIn} min walk · ${mo.buffer} min spare` : '';
     const upd = p && DATA[p.id] && DATA[p.id].fetchedAt && DATA[p.id].source !== 'sample' ? timeText(DATA[p.id].fetchedAt, tz) : null;
     const timesCard = `<section class="card"><p class="eyebrow">The evening</p>${answer}
       ${changed ? `<p class="chg" role="note">${esc(changed)}${better ? ` ${esc(dayName(better.date, true))} looks better.` : ''}</p>` : ''}
@@ -1248,12 +1286,12 @@
       <button type="button" class="btn quiet" data-act="start-here">Use my location</button>${p && dr.start.kind !== 'place' ? `<button type="button" class="btn quiet" data-act="start-place">Use ${esc(p.name)}</button>` : ''}</div>` : ''}
       <p class="small muted">Travel time is an estimate.${mo.hasPin ? ` <a href="${esc(directionsUrl(dr.spot))}" target="_blank" rel="noopener">Check in Maps</a>.` : ''}</p></section>`;
     const sent = dr.sent, moved = sent && mo.hasPin && (sent.meetAt !== mo.pt.meetAt || sent.date !== dr.date || sent.name !== dr.spot.name);
-    const actions = mo.hasPin ? `<section class="card acts"><div class="row"><button type="button" class="btn primary" data-act="share-go">${SP.share}${sent ? 'Share again' : 'Share'}</button>
+    const actions = mo.hasPin ? `<section class="acts planacts"><div class="row"><button type="button" class="btn primary" data-act="share-go">${SP.share}${sent ? 'Share again' : 'Share'}</button>
         ${moved ? `<button type="button" class="btn white" data-act="share-update">Send update</button>` : ''}
-        <button type="button" class="btn" data-act="calendar">Add to calendar</button><a class="btn" target="_blank" rel="noopener" href="${esc(directionsUrl(dr.spot))}">Directions</a></div>
-        <p class="small muted" data-gap>Sharing sends a picture and a link. Anyone with the link sees the place, the times and your note, never where you’re leaving from.</p>
-        <div class="row" data-gap><span class="small muted">Saved on this device.</span><span class="sp"></span><button type="button" class="btn quiet danger" data-act="plan-del">Delete plan</button></div></section>`
-      : `<section class="card acts"><p>Choose the place to share this plan.</p><div class="row" data-gap><span class="sp"></span><button type="button" class="btn quiet danger" data-act="plan-del">Delete plan</button></div></section>`;
+        <button type="button" class="btn" data-act="calendar">Add to calendar</button><a class="btn" target="_blank" rel="noopener" href="${esc(directionsUrl(dr.spot))}">Directions</a></div></section>`
+      : '<section class="acts planacts"><p class="small">Choose the place to share this plan.</p></section>';
+    const foot = `<section class="card planfoot">${mo.hasPin ? '<p class="small muted">Sharing sends a picture and a link. Anyone with the link sees the place, the times and your note, never where you’re leaving from.</p>' : ''}
+        <div class="row" data-gap><span class="small muted">Saved on this device.</span><span class="sp"></span><button type="button" class="btn quiet danger" data-act="plan-del">Delete plan</button></div></section>`;
     const items = mo.items;
     const bring = `<section class="card"><p class="eyebrow">What to bring</p><div class="items">${items.length ? items.map((it, i) => `<div class="item${it.done ? ' done' : ''}">
         <input type="checkbox" id="it${i}" data-act="tick" data-i="${i}"${it.done ? ' checked' : ''} aria-label="${esc(it.name)}">
@@ -1263,7 +1301,7 @@
     const home = gettingHome({ pt: mo.pt, tz, walkIn: dr.walkIn, spot: mo.hasPin ? dr.spot : { name: dr.spot.name, lat: null }, twilight: mo.times.state === 'twilight', date: dr.date,
       homeBy: clockOn(dr.date, dr.homeBy, tz), travel: mo.travel });
     preparePlanCard();
-    return `${head}<div class="two"><div class="col">${timesCard}${actions}${home}</div><div class="col">${placeCard}${lightCard(mo.ev, tz, upd)}${bring}</div></div>`;
+    return `${head}${actions}<div class="two"><div class="col">${timesCard}${home}</div><div class="col">${placeCard}${lightCard(mo.ev, tz, upd)}${bring}${foot}</div></div>`;
   }
 
   function directionsUrl(spot) {
@@ -1498,7 +1536,7 @@
     return 'Parking and toilets not listed.';
   }
 
-  const away = (s) => `${s.km < 0.2 ? 'Here' : `${esc(G.distanceText(s.km, settings.imperialFirst, true))} · about ${s.travel} min`}`;
+  const away = (s) => `${s.km < 0.2 ? 'Here' : `${esc(G.distanceText(s.km, settings.imperialFirst, true))} · about ${s.km < 1.5 ? `${Math.max(2, Math.round(s.km * 12))} min walk` : `${s.travel} min`}`}`;
   /** The place on Google Maps, to see photos and what kind of place it is. Opens Google; nothing is sent until tapped. */
   function mapsUrl(s, p) {
     const named = s.cat !== 'own' && s.name;
@@ -1540,7 +1578,7 @@
     const lists = !s ? `<section class="card">${placesState(p)}</section>` : `${none}<div class="spotgrid wide">${CATS.map((c) => part(c, s[c.key])).join('')}</div>`;
     const myFit = filtering && total ? mine.filter((x) => passes(p, x)) : mine;
     return `<div class="row top"><button type="button" class="btn quiet back" data-act="close-view">‹ ${esc(p.name)}</button></div>
-      <header class="screenhead"><h1>Places</h1><p>Where to watch the sunset near ${esc(p.name)}${p.sample ? ' (sample)' : ''}</p></header>
+      <header class="screenhead"><h1>Near ${esc(p.name)}</h1><p>Where to watch the sunset${p.sample ? ' (sample)' : ''}</p></header>
       ${chips}${d.near === 'error' && showNear ? '<p class="pstate">Couldn’t check for parking and toilets. <button type="button" class="link" data-act="near-retry">Try again</button></p>' : ''}
       ${lists}
       <section class="card spotcard a-own"><p class="eyebrow">${SP.heart}<span>Your spots</span></p><p class="catsub">Places you love to watch from. Only on this device.</p>
@@ -1565,8 +1603,9 @@
     if (sp.ele != null && sp.gain != null && sp.gain > 50) facts.push(`${Math.round(sp.gain * 3.28084).toLocaleString('en-US')} ft · ${Math.round(sp.gain).toLocaleString('en-US')} m above ${esc(p.name)}.`);
     if (sp.faces === true) facts.push('Faces the sunset.');
     if (sp.faces === false) facts.push('Faces away from the sunset: look for a clear view west.');
-    if (ev.times.lastLight != null) facts.push(`${ev.day === 0 ? 'Tonight' : 'That evening'} it is dark by ${esc(timeText(ev.times.lastLight, p.tz))}. Lighting not listed.`);
-    const tonight = r ? `<p class="planans v ${r.verdict}">${icon(r)}<b>${esc(answerText(ev))}</b></p><p class="small">Sunset ${esc(timeText(ev.times.sunset, p.tz))}, be there by ${esc(timeText(ev.times.bestStart - 20 * MIN, p.tz))}.${km > 15 ? ` Forecast for ${esc(p.name)}; a plan uses the forecast here.` : ''}</p>` : '';
+    const stx = sp.lat != null ? timesAt(sp, ev.date) : null, st = stx && stx.sunset != null ? stx : ev.times;   // the place's own times, as its plan will show
+    if (st.lastLight != null) facts.push(`${ev.day === 0 ? 'Tonight' : 'That evening'} it is dark by ${esc(timeText(st.lastLight, p.tz))}. Lighting not listed.`);
+    const tonight = r ? `<p class="planans v ${r.verdict}">${icon(r)}<b>${esc(answerText(ev))}</b></p><p class="small">Sunset ${esc(timeText(st.sunset, p.tz))}, be there by ${esc(timeText(st.bestStart - 20 * MIN, p.tz))}.${km > 15 ? ` Forecast for ${esc(p.name)}; a plan uses the forecast here.` : ''}</p>` : '';
     const links = [sp.website ? `<a class="btn" href="${esc(sp.website)}" target="_blank" rel="noopener">Website</a>` : '', sp.phone ? `<a class="btn" href="tel:${esc(sp.phone.replace(/[^\d+]/g, ''))}">Call</a>` : ''].join('');
     const canPlan = now() < endOf(ev, p);
     return `<div class="sh-head"><button type="button" class="done" data-act="sheet-close">Done</button><h2 id="sheetTitle">${esc(sp.kind || G.SPOT_CAT[sp.cat] || 'Your spot')}</h2>
