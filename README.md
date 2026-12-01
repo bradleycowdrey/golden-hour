@@ -13,7 +13,10 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.11.1.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.11.2.
+
+New in 0.11.2: Golden Hour asks you to agree to the Terms the first time it opens, and a link you share to
+tonight or the week no longer carries a precise position: it says where to about a kilometre, no finer.
 
 ## What it does
 
