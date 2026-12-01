@@ -764,7 +764,119 @@ const server = http.createServer((req, res) => {
     await context.close();
   }
 
-  // ---------- 13. The build ----------
+  // ---------- 13. Shared places give away no more than a kilometre ----------
+  {
+    // Someone standing at an exact spot in Denver adds it with "Use my location", then shares tonight and the week.
+    const EXACT = { latitude: 39.7412345, longitude: -104.9871234 };
+    const forecasts = (calls) => calls.filter((u) => /open-meteo\.com/.test(u) && !/geocoding/.test(u)).concat(calls.filter((u) => /overpass/.test(u) && !/around%3A300|around:300/.test(u))).sort();
+    let from = net.calls.length;
+    const { page, context } = await open({ geo: EXACT, time: GO });
+    await page.click('#bar [data-act="open-list"]');
+    await page.click('[data-act="locate"]');
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__gh.S.places[0].normals);
+    await waitPlaces(page);
+    await page.waitForTimeout(1500);
+    const mine = await page.evaluate(() => { const p = window.__gh.S.places[0]; return [p.id, p.name, p.lat, p.lon]; });
+    check(mine[0] === 'here' && mine[2] === EXACT.latitude && mine[3] === EXACT.longitude, 'the app itself keeps exactly where you were');
+    const asked = forecasts(net.calls.slice(from));
+    check(asked.length === 5 && asked.every((u) => !/39\.741|104\.987|39\.7412|104\.9871/.test(decodeURIComponent(u))) && asked.some((u) => /latitude=39\.74&longitude=-104\.99&/.test(u)), 'the forecast, the air, the usual temperatures and the places are all asked for at 39.74, -104.99: two decimals');
+    await page.click(CUR + '[data-act="share-today"]');
+    await page.waitForFunction(() => window.__shares.length === 1);
+    await page.click(CUR + '[data-act="share-week"]');
+    await page.waitForFunction(() => window.__shares.length === 2);
+    const sent = await shares(page), everything = sent.map((x) => decodeURIComponent(`${x.title} ${x.text} ${x.url}`)).join(' ');
+    const linkOf = (x) => ((x.text + '\n' + x.url).match(/https?:\/\/\S+#l=\S+/) || [''])[0];
+    const parts = decodeURIComponent(linkOf(sent[0]).split('#l=')[1] || '').split('~');
+    check(parts.join('|') === 'Denver|39.74|-104.99|America/Denver' && linkOf(sent[1]) === linkOf(sent[0]), `“tonight” and “the week” link to the place to two decimals, about a kilometre (${parts.join('~')})`);
+    check(!/39\.741|104\.987/.test(everything) && (everything.match(/-?\d+\.\d{3,}/g) || []).length === 0, 'and nothing sent, in the words or the link, holds a finer position');
+    const here = G.decodePlace(linkOf(sent[0]).split('#l=')[1]);
+    check(G.distance(EXACT.latitude, EXACT.longitude, here.lat, here.lon) > 100, `the point in the link is ${Math.round(G.distance(EXACT.latitude, EXACT.longitude, here.lat, here.lon))} m from where they stood`);
+    const senderAnswer = [await text(page, CUR + '.hero .ans'), await text(page, CUR + '.hero .hscore'), await text(page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
+    // A plan from here: its link, its calendar entry and both messages carry the venue, and nothing of where it starts.
+    await page.click(CUR + '.pick [data-act="plan-new"]');
+    await page.waitForSelector('#spotName');
+    await page.waitForTimeout(900);
+    await page.click('[data-act="share-go"]');
+    await page.waitForFunction(() => window.__shares.length === 3);
+    const planShare = (await shares(page))[2], planLink = (planShare.text.match(/https?:\/\/\S+#p=\S+/) || [planShare.url])[0];
+    const planJson = new TextDecoder().decode(G.fromBase64Url(planLink.split('#p=')[1]));
+    const sms = (await page.locator('.home a.btn').evaluateAll((els) => els.map((e) => decodeURIComponent(e.getAttribute('href'))))).join(' ');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="calendar"]')]);
+    const ics = fs.readFileSync(await download.path(), 'utf8').replace(/\r\n /g, '');
+    const startKept = await page.evaluate(() => { const s = window.__gh.S.plans[0].start; return [s.lat, s.lon]; });
+    check(startKept[0] === EXACT.latitude && /"la":39\.7826,"lo":-105\.0566/.test(planJson), 'a plan from here starts where you are and happens at Inspiration Point');
+    const leaks = (t) => /39\.74|104\.98|104\.99|start|leaveBy|travel/i.test(t.replace(/Start back by|starting back by/g, ''));
+    check(!leaks(planJson) && !leaks(decodeURIComponent(planShare.text)), 'the plan’s link and words carry the venue, and nothing of where it starts');
+    check(/39\.7826,-105\.0566/.test(sms) && !/39\.74|104\.98|104\.99/.test(sms) && /Home safe from the sunset at Inspiration Point\./.test(sms), '“Text a friend where I’ll be” carries the venue’s map link; “I’m home” carries no position; neither says where you set out from');
+    check(/LOCATION:Inspiration Point \(39\.78260\\, -105\.05660\)/.test(ics) && !/39\.74|104\.98|104\.99/.test(ics.replace(/#p=\S+/, '')) && !leaks(new TextDecoder().decode(G.fromBase64Url((ics.match(/#p=([A-Za-z0-9_-]+)/) || [])[1] || ''))), 'the calendar entry holds the venue, and nothing of where you set out from');
+    // The sunset log: what "Send it to GitHub" and "Copy my log" would hand over.
+    await page.evaluate(() => { const g = window.__gh; g.S.ratings.push({ placeId: 'here', date: '2026-06-22', predicted: 4.2, parts: { c: 0.8, s: 0.9, a: 0.7, k: 0.6 }, observed: 4, at: 1 }); });
+    await page.click('[data-act="close-view"]');
+    await page.waitForSelector(CUR + '.hero');
+    await page.click(CUR + '[data-act="settings"]');
+    await page.click('#sheet [data-act="settings-page"][data-page="log"]');
+    const issue = decodeURIComponent(await page.locator('#sheet a.btn', { hasText: 'Send it to GitHub' }).getAttribute('href'));
+    await page.click('#sheet [data-act="copy-log"]');
+    await page.waitForFunction(() => /Log copied/.test(document.querySelector('#toast').textContent));
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    check(/2026-06-22 {2}Denver {2}forecast 4\.2 {2}saw 4\/5/.test(issue) && !/39\.7|104\.9|-?\d+\.\d{3,}/.test(issue), '“Send it to GitHub” names the town and holds no position');
+    check(/"placeId": "here"/.test(copied) && !/39\.7|104\.9/.test(copied), '“Copy my log” holds no position for a place added with Use my location');
+    await context.close();
+
+    // The friend opens the link on a phone that has never seen the place.
+    from = net.calls.length;
+    const friend = await open({ time: GO, hash: '#' + linkOf(sent[0]).split('#')[1] });
+    await friend.page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Denver' && document.querySelector('.page[aria-current="true"] .hero .ans'); }, null, { timeout: 15000 });
+    await friend.page.waitForFunction(() => window.__gh.S.places[0].normals);
+    await waitPlaces(friend.page);
+    await friend.page.waitForTimeout(300);
+    const theirs = await friend.page.evaluate(() => window.__gh.S.places.map((p) => [p.id, p.name, p.lat, p.lon, !!p.here]));
+    check(theirs.length === 1 && theirs[0].join('|') === '39.74,-104.99|Denver|39.74|-104.99|false' && /Denver added/.test(await text(friend.page, '#toast')), 'the friend gets the place, at the rounded point, and their phone never holds the finer one');
+    const friendAsked = forecasts(net.calls.slice(from));
+    check(JSON.stringify(friendAsked) === JSON.stringify(asked), 'the friend’s phone asks for the very same forecast, air, usual temperatures and places as the sender’s did');
+    const friendAnswer = [await text(friend.page, CUR + '.hero .ans'), await text(friend.page, CUR + '.hero .hscore'), await text(friend.page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
+    check(friendAnswer === senderAnswer, `and shows the same answer, score and place to watch from (${friendAnswer})`);
+    check(await friend.page.evaluate(() => location.hash) === '', 'the link is taken out of the address once it has been opened');
+    await friend.context.close();
+  }
+  {
+    // The same place is already saved: the link opens it, and never adds it twice, moves it or renames it.
+    const { page, context } = await open({ time: GO });
+    await addPlace(page, 'Denv');
+    await page.waitForFunction(() => window.__gh.S.places[0].normals);
+    const saved = await page.evaluate(() => JSON.stringify(window.__gh.S.places));
+    const openLink = async (hash, name) => { await page.goto(BASE + '?' + Math.random().toString(36).slice(2) + '#' + hash); await page.waitForFunction((n) => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === n; }, name, { timeout: 15000 }); await page.waitForTimeout(200); };
+    const places = () => page.evaluate(() => window.__gh.S.places.map((p) => [p.id, p.name, p.region, p.lat, p.lon, !!p.normals].join('|')));
+    await openLink('l=' + G.encodePlace({ name: 'Denver', lat: 39.7412345, lon: -104.9871234, tz: 'America/Denver' }), 'Denver');
+    check((await places()).join(' ; ') === '39.74,-104.99|Denver|Colorado, United States|39.7392|-104.9903|true' && /Denver is already in your places\./.test(await text(page, '#toast')), 'a link to a place already saved opens it: one Denver, where it was, with its region and its usual temperatures');
+    check(await page.evaluate(() => JSON.stringify(window.__gh.S.places)) === saved && await page.evaluate(() => window.__gh.db.all('places').then((r) => r.length)) === 1, 'and what is stored has not changed at all');
+    await openLink('l=' + G.encodePlace({ name: 'Glendale', lat: 39.7352, lon: -104.9861, tz: 'America/Denver' }), 'Denver');
+    check((await places()).length === 1 && /Already in your places, as Denver\./.test(await text(page, '#toast')) && (await text(page, CUR + '.hero h2')).trim() === 'Denver', 'a link that calls the same spot by another name does not rename it: “Already in your places, as Denver.”');
+    await openLink('l=Denver~39.7392~-104.9903~America%2FDenver', 'Denver');
+    check((await places()).length === 1 && await page.evaluate(() => JSON.stringify(window.__gh.S.places)) === saved, 'a link made before the rounding, with four decimals, still opens the same place');
+    await openLink('l=Boulder~40.0150~-105.2705~America%2FDenver', 'Boulder');
+    check((await places()).map((p) => p.split('|').slice(0, 2).join('|')).join(' ; ') === '39.74,-104.99|Denver ; 40.02,-105.27|Boulder' && /Boulder added/.test(await text(page, '#toast')), 'and one to somewhere new adds it, after the places already there');
+    await openLink('l=' + G.encodePlace({ name: 'Boulder', lat: BOULDER.latitude, lon: BOULDER.longitude, tz: 'America/Denver' }), 'Boulder');
+    check((await places()).length === 2, 'opened again, rounded this time, it is still two places');
+    await openLink('l=%E0%A4%A', 'Boulder');
+    check((await places()).length === 2 && problems.length === 0, 'a damaged link opens the app as it was, with no error');
+    await context.close();
+  }
+  {
+    // Your own "Use my location" place and a link to the same square kilometre: one place, still yours.
+    const { page, context } = await open({ geo: { latitude: 39.7412345, longitude: -104.9871234 }, time: GO });
+    await page.click('#bar [data-act="open-list"]');
+    await page.click('[data-act="locate"]');
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    await page.goto(BASE + '?again#l=' + G.encodePlace({ name: 'Denver', lat: DENVER.latitude, lon: DENVER.longitude, tz: 'America/Denver' }));
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    const list = await page.evaluate(() => window.__gh.S.places.map((p) => [p.id, p.lat, p.lon, p.here].join('|')));
+    check(list.join(' ; ') === 'here|39.7412345|-104.9871234|true', 'a link to where you already are opens your own place, which stays exactly where it was');
+    await context.close();
+  }
+
+  // ---------- 14. The build ----------
   {
     const web = path.join(__dirname, '..', 'web'), version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim();
     for (const f of ['index.html', 'app.css', 'core.js']) check(fs.readFileSync(path.join(web, f), 'utf8') === fs.readFileSync(path.join(ROOT, f), 'utf8'), `docs/${f} is the build of web/${f}`);

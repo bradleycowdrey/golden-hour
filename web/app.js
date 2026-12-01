@@ -161,13 +161,14 @@
     throw new Error(last);
   }
 
-  const r2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  const r2 = G.coarse;   // to 0.01°, about a kilometre: all a forecast request, or a link to a place, says about where
   const HOURLY_P0 = 'cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,precipitation,precipitation_probability,weather_code,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m';
   const COMMON = '&forecast_days=8&past_days=1&timeformat=unixtime&timezone=GMT&wind_speed_unit=ms';
   const hourly = (h) => { const o = { time: h.time.map((t) => t * 1000) }; for (const k of Object.keys(h)) if (k !== 'time') o[k] = h[k]; return o; };
 
   /** The forecast for a point: the place itself, four points toward tonight's sunset, and air quality. */
   async function fetchForecast(lat, lon) {
+    lat = Number(r2(lat)); lon = Number(r2(lon));   // the four points too, so a place opened from a link asks for the very same forecast
     const today = new Date(now() - lon / 15 * HOUR);
     const t = G.eveningTimes(G.solarNoonGuess(today.getUTCFullYear(), today.getUTCMonth() + 1, today.getUTCDate(), lon), lat, lon);
     const az = t.azimuth == null ? 270 : t.azimuth;
@@ -1718,7 +1719,8 @@
       if (plan.note) text(plan.note, y + 50, 500, 42, 2, 0.95);
     });
   }
-  const locationLink = (p) => `${appUrl()}#l=${encodeURIComponent([p.name, p.lat.toFixed(4), p.lon.toFixed(4), p.tz || ''].join('~'))}`;
+  /** The link "tonight" and "the week" carry: the place's name, where it is to about a kilometre, its time zone. */
+  const locationLink = (p) => `${appUrl()}#l=${G.encodePlace(p)}`;
   // The pictures are made ahead of time: a phone only lets the share sheet open straight from the tap, so
   // there is no time to draw one then.
   const cardCache = { key: null, file: null }, weekCache = { key: null, file: null }, planCache = { key: null, file: null };
@@ -1954,7 +1956,7 @@
   /** A fixed-offset zone from the longitude, for a place found offline (no zone in the bundled list). */
   const roughTz = (lon) => { const h = Math.round(lon / 15); return h === 0 ? 'UTC' : `Etc/GMT${h > 0 ? '-' : '+'}${Math.abs(h)}`; };
   async function addPlace(r, here) {
-    if (S.places.filter((p) => !p.sample).length >= 20) return toast('Twenty places at most. Remove one first.');
+    if (S.places.filter((p) => !p.sample).length >= 20) { toast('Twenty places at most. Remove one first.'); return false; }
     const id = here ? 'here' : `${r.lat.toFixed(2)},${r.lon.toFixed(2)}`;
     const p = { id, name: r.name, region: r.region || '', lat: r.lat, lon: r.lon, tz: validTz(r.tz) ? r.tz : here ? deviceTz() : roughTz(r.lon), here: !!here };
     if (!validTz(r.tz) && !here) p.tzRough = true;
@@ -1965,6 +1967,7 @@
     await db.put('places', p);
     S.results = null; S.editing = false;
     goTo(id);
+    return true;
   }
   function locate(then) {
     if (!navigator.geolocation) return toast('This browser can’t share where you are. Search for a place instead.');
@@ -2257,8 +2260,12 @@
     S.current = store.get('current', null);
     if (!S.places.some((p) => p.id === S.current)) S.current = S.places[0].id;
     if (incoming.startsWith('#l=')) {
-      const [name, lat, lon, tz] = decodeURIComponent(incoming.slice(3)).split('~');
-      if (name && Number.isFinite(+lat) && Number.isFinite(+lon) && Math.abs(+lat) <= 90 && Math.abs(+lon) <= 180) { await addPlace({ name: name.slice(0, 60), region: '', lat: +lat, lon: +lon, tz }); toast(`${name.slice(0, 60)} added. Swipe for your other locations.`); return; }
+      // A place someone sent. Its position is rounded (to 0.01°), so one already here is matched the same way and
+      // kept as it is, with its own name: the link never renames it, moves it or adds it twice.
+      const sent = G.decodePlace(incoming.slice(3));
+      const mine = sent && S.places.find((p) => !p.sample && ((r2(p.lat) === r2(sent.lat) && r2(p.lon) === r2(sent.lon)) || p.id === `${sent.lat.toFixed(2)},${sent.lon.toFixed(2)}`));
+      if (mine) { S.current = mine.id; store.set('current', mine.id); toast(mine.name === sent.name ? `${mine.name} is already in your places.` : `Already in your places, as ${mine.name}.`); }
+      else if (sent && await addPlace({ name: sent.name, region: '', lat: sent.lat, lon: sent.lon, tz: sent.tz })) { toast(`${sent.name} added. Swipe for your other locations.`); return; }
     }
     if (incoming.startsWith('#s=')) {
       const sp = G.decodeSpot(incoming.slice(3));

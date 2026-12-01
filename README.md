@@ -50,6 +50,15 @@ A venue search sends what you type to Photon (photon.komoot.io). Places, plans a
 "Photos and reviews on Google Maps" opens Google with the place's name, only when you tap it. "Send it to
 GitHub", after you rate an evening, opens a pre-filled public report for you to review before posting.
 
+**What a shared link says about where.** Sharing tonight or the week sends a link to that place: its name,
+its time zone, and its position to two decimals of a degree, about a kilometre, even when the place was added
+with "Use my location" and the app itself knows it to the metre. Two decimals is also what the forecast and
+the places are asked for, so whoever opens the link asks for the same forecast and the same places; their
+distances are measured from the rounded point. A plan's link, its calendar entry and "Text a friend where
+I'll be" carry the venue exactly, because people have to find it, and never where you set out from, when you
+leave or how long the trip takes. A place to watch from that you share is sent exactly, for the same reason.
+Opening a link to a place you already have opens yours, unchanged: it is never added twice or renamed.
+
 ## Run it
 
 ```sh

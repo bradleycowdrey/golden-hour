@@ -646,6 +646,27 @@
     if (!bits.length) bits.push(s.cat === 'adventurous' ? 'High ground' : 'Open view');
     return bits.join(' · ');
   }
+  // ---------- The link to a place: "tonight", "the week" (section 10.1a) ----------
+  /** A latitude or longitude to 0.01°, about a kilometre: the precision the forecast and the places are asked
+      for, and the most a shared place gives away. */
+  const coarse = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  /** The text after "#l=" for a place: its name, where it is to 0.01°, and its time zone. Never finer: a place
+      added with "Use my location" is where someone was standing. Whoever opens it asks for the same forecast and
+      the same places, because those are asked for at 0.01° too. */
+  function encodePlace(p) {
+    return encodeURIComponent([cut(p.name, 60).replace(/~/g, '-'), coarse(p.lat), coarse(p.lon), p.tz || ''].join('~'));
+  }
+  /** The place in a link, or null when it isn't one. Links made before the rounding carry four decimals and
+      still open. The name is untrusted: show it as text only. */
+  function decodePlace(text) {
+    try {
+      const [name, lat, lon, tz] = decodeURIComponent(text).split('~');
+      const num = (s) => (/^-?\d{1,3}(\.\d+)?$/.test(s || '') ? Number(s) : NaN), la = num(lat), lo = num(lon);
+      if (!name || !name.trim() || !(Math.abs(la) <= 90) || !(Math.abs(lo) <= 180)) return null;
+      return { name: cut(name.trim(), 60), lat: la, lon: lo, tz: cut(tz || '', 40) };
+    } catch { return null; }
+  }
+
   /** A spot in a share link: base64url of compact JSON. */
   function encodeSpot(s) {
     const body = { v: 1, n: cut(s.name, 60), la: Math.round(s.lat * 1e5) / 1e5, lo: Math.round(s.lon * 1e5) / 1e5, c: s.cat, k: cut(s.kind || '', 20), e: s.effort || '' };
@@ -723,6 +744,7 @@
     tempText, windText, distanceText, prefersImperial, cToF,
     travelMinutes, bufferMinutes, planTimes, startBackBy, lightWindows, answerOf, nearQuery, matchNear, placesAnswerOk, bringList, mergeItems, moonAt, moonEvening, moonDistance, nextPhase, SYNODIC,
     toBase64Url, fromBase64Url, encodePlan, decodePlan, spotsQuery, rankSpots, spotReason, encodeSpot, decodeSpot, SPOT_CAT, MAX_LINK, ics, fold, sampleForecast,
+    coarse, encodePlace, decodePlace,
   };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GH = api;
 })(typeof self !== 'undefined' ? self : this);

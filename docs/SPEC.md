@@ -632,6 +632,14 @@ screen, and "See all Golden Hour Places".
   accepts files, a picture of the sky with the score and times (drawn ahead of the tap, because phones
   only open the share sheet straight from a tap). Every place has a share button (`#s=` link that opens
   that place). Locations and Golden Hour Places offer "Share Golden Hour".
+- **What a link to a location gives away.** `lat` and `lon` in `#l=` are rounded to 0.01°, about a
+  kilometre, whatever the app itself holds: a location added with "Use my location" is where someone
+  was standing, and the link must not say so more closely than that. It is the precision the forecast
+  and the places are asked for (11.3), so whoever opens the link makes the same requests and sees the
+  same forecast and the same places, with distances measured from the rounded point. A location already
+  saved within the same 0.01° is opened as it is: the link never adds it twice, moves it or renames it.
+  Links made before the rounding, with four decimals, still open. A place to watch from (`#s=`) and a
+  plan's venue (`#p=`, 8.1) keep their exact position, because people have to find them.
 - **Each place has a picture of its kind**: an illustrated icon on a tile coloured for its part (warm for
   landmarks, green for adventurous, violet for dining, pink for your spots), with its rank in a white
   chip on the corner. There is one icon for each kind: viewpoint, beach, pier, park, garden, lake,
@@ -789,6 +797,9 @@ not earn less than 1 per location **(verify)**. The budget below assumes they do
 - "Since this morning": the first fetch after 04:00 local time stores a snapshot. Tonight shows
   "Up 0.6 since this morning" only when one exists; otherwise "since you last looked at [time]".
 - Cache keys use coordinates rounded to 0.01°.
+- Every forecast request is made for the place rounded to 0.01°: the four points toward the sunset are
+  worked out from the rounded place too, so two phones holding the same place to 0.01° ask for exactly
+  the same forecast (10.1a, what a link to a location gives away).
 
 ### 11.4 Offline
 
@@ -845,6 +856,7 @@ chooses to send.
 | Venue data is thin outside big cities | Value | Stated in the empty state; pinned spots; nature spots are well mapped |
 | iPhone background refresh is best-effort, so the "living" calendar may lag by hours | Feasibility | Prototype before committing Release 4; show "updated at" in each event |
 | A shared link reveals where a group will be | Safety | Fragment-only state, no start point or leave-by time, the pre-share notice |
+| A shared location reveals where someone is | Safety | A link to a location carries it to 0.01° (about a kilometre) and no finer, even for "Use my location" |
 | Coastal and mountain cloud is poorly forecast | Value | Wider range and a note on those spots |
 | Nobody finds it, so there are too few users to learn from | Value | The owner names three launch channels before R1 ships; the eight-week fallback on the survey |
 | Terrain data ignores trees and buildings | Value | Said in the copy; the user can nudge the time |

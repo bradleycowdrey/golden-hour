@@ -380,3 +380,33 @@ test('a places answer with a remark, or nothing in it, is not a good answer', ()
   assert.equal(G.placesAnswerOk({ remark: 'runtime error', elements: [{ id: 1 }] }), false);
   assert.equal(G.placesAnswerOk(null), false);
 });
+
+test('a shared place: no finer than 0.01°, about a kilometre, and it still opens', () => {
+  // Where someone was standing when they tapped "Use my location", to the metre.
+  const here = { name: 'Denver', lat: 39.7412345, lon: -104.9871234, tz: 'America/Denver' };
+  const link = G.encodePlace(here), parts = decodeURIComponent(link).split('~');
+  assert.deepEqual(parts, ['Denver', '39.74', '-104.99', 'America/Denver'], 'the name, two decimals each way, and the time zone');
+  assert.ok(!/7412|8712|741|987/.test(link), 'nothing finer than the two decimals is in the link');
+  const back = G.decodePlace(link);
+  assert.deepEqual(back, { name: 'Denver', lat: 39.74, lon: -104.99, tz: 'America/Denver' });
+  assert.ok(Math.abs(back.lat - here.lat) <= 0.005 + 1e-9 && Math.abs(back.lon - here.lon) <= 0.005 + 1e-9, 'within half a hundredth of a degree');
+  assert.ok(G.distance(here.lat, here.lon, back.lat, back.lon) < 800, 'so under a kilometre from the true spot');
+  // Whoever opens it asks for the forecast at the same rounded point as whoever sent it: rounding again changes nothing.
+  for (const v of [here.lat, here.lon, 39.735, -104.985, 0.004, -0.004, -0.005, 89.999, -179.996, 51.5074, 12.345, -33.865]) {
+    assert.equal(G.coarse(Number(G.coarse(v))), G.coarse(v), `${v} rounds once`);
+    assert.match(G.coarse(v), /^-?\d{1,3}\.\d{2}$/);
+  }
+  for (const p of [[64.1466, -21.9426], [-33.8688, 151.2093], [0.0049, -0.0049], [39.7446, -104.9953]]) {
+    const d = G.decodePlace(G.encodePlace({ name: 'x', lat: p[0], lon: p[1], tz: 'UTC' }));
+    assert.equal(G.coarse(d.lat), G.coarse(p[0])); assert.equal(G.coarse(d.lon), G.coarse(p[1]));
+  }
+  // A link made before the rounding, with four decimals, still opens.
+  assert.deepEqual(G.decodePlace('Boulder~40.0150~-105.2705~America%2FDenver'), { name: 'Boulder', lat: 40.015, lon: -105.2705, tz: 'America/Denver' });
+  assert.deepEqual(G.decodePlace('Troms%C3%B8~69.65~18.96~'), { name: 'Tromsø', lat: 69.65, lon: 18.96, tz: '' }, 'no time zone is allowed');
+  // Names: cut to 60 characters, a "~" never splits the link, and whatever comes back is plain text.
+  const odd = G.decodePlace(G.encodePlace({ name: 'A~B <b>' + 'x'.repeat(80), lat: 1, lon: 2, tz: 'UTC' }));
+  assert.equal(odd.name.length, 60); assert.ok(odd.name.startsWith('A-B <b>')); assert.deepEqual([odd.lat, odd.lon], [1, 2]);
+  // Not a place: cut off, damaged, out of range, or not numbers.
+  for (const bad of ['', 'Denver', 'Denver~39.74', 'Denver~~', '~39.74~-104.99~UTC', 'Denver~91~0~UTC', 'Denver~0~181~UTC', 'Denver~north~west~UTC', 'Denver~1e2~5~UTC', 'Denver~39.74~-104.99abc~UTC', '%E0%A4%A'])
+    assert.equal(G.decodePlace(bad), null, `"${bad}" is not a place`);
+});
