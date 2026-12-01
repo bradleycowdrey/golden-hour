@@ -962,7 +962,7 @@
       facts = `<div class="pfacts"><span><small>Leave by</small><b class="num">${f(pt.leaveBy)}</b></span>
         ${w ? `<span><small>Golden hour</small><b class="num">${short(w.golden[0])}–${short(w.golden[1])}</b></span>` : ''}
         ${ev.times.state === 'ok' ? `<span><small>Start back by</small><b class="num">${f(G.startBackBy(pt, walkIn))}</b></span>` : ''}</div>
-        <p class="small pnote">${[ev.x && ev.x.apparent != null ? `Feels like ${two(G.tempText(ev.x.apparent, settings.imperialFirst))} at sunset` : '', walkIn ? `${walkIn} min walk from the car` : '', best.wheelchair === 'yes' ? 'step-free' : best.wheelchair === 'no' ? 'not step-free' : '', ev.times.state === 'ok' ? `dark by ${f(ev.times.lastLight)}` : ''].filter(Boolean).join(' · ')}.</p>`;
+        <p class="small pnote">${[ev.x && ev.x.apparent != null ? `${two(G.tempText(ev.x.apparent, settings.imperialFirst))} at sunset` : '', best.wheelchair === 'yes' ? 'step-free' : best.wheelchair === 'no' ? 'not step-free' : '', ev.times.state === 'ok' ? `dark by ${f(ev.times.lastLight)}` : ''].filter(Boolean).join(' · ')}</p>`;
     }
     return `<section class="card pick"><p class="eyebrow">${best && best.cat === 'own' ? 'Your spot' : 'Where to watch'}</p>
       ${best ? spotRow(best, p, null, null, null, nearText(p, best)) : placesState(p)}${facts}
@@ -1157,9 +1157,8 @@
     const r = ev.rating, out = r.tier === 'outlook', cls = r.colourClass.toLowerCase();
     return `<button type="button" class="day${out ? ' outlook' : ''}" data-act="day" data-date="${ev.date}" data-place="${esc(p.id)}" aria-label="${esc(label)}. ${esc(answerShort(r))}. ${esc(r.reason)}">${d}
       <span class="ic v ${r.verdict}" aria-hidden="true">${icon(r)}<small class="best">${word}</small></span>
-      <span class="sc num" aria-hidden="true">${scoreText(r)}</span>
-      <span class="why1" aria-hidden="true">${esc(r.reason)}</span>
-      <span class="chev" aria-hidden="true">${SP.chev}</span></button>`;
+      <span class="cbar" aria-hidden="true"><i class="f-${r.verdict === 'go' ? cls : 'muted'}" data-w="${Math.max(4, Math.round(r.score * 20))}"></i></span>
+      <span class="sc num" aria-hidden="true">${scoreText(r)}</span></button>`;
   }
 
   // ---------- Plans ----------
@@ -1184,7 +1183,7 @@
       const chip = r ? `<span class="v ${r.verdict}">${icon(r)}${answerShort(r)}</span>` : '';
       const changed = changeText(pl.scoreAtSave, r);
       return `<button type="button" class="plan-row" data-act="plan-open" data-id="${esc(pl.id)}"><span><span class="n">${esc(pl.spot.name || 'No place yet')}</span><br>
-        <span class="r">${esc(dayName(pl.date, true))} ${esc(dateText(pl.date))}${pl.times ? ` · be there by ${esc(timeText(pl.times.meetAt, pl.tz))} · sunset ${esc(timeText(pl.times.sunset, pl.tz))}` : ''}</span>
+        <span class="r">${esc(dayName(pl.date, true))}, ${esc(dateText(pl.date))}${pl.times ? `<br>Be there by ${esc(timeText(pl.times.meetAt, pl.tz))}` : ''}</span>
         ${changed ? `<br><span class="r chg">${esc(changed)}</span>` : ''}</span><span class="sp"></span>${chip}<span aria-hidden="true">›</span></button>`;
     };
     return `<div class="row top"><h1>Plans</h1><span class="sp"></span><button type="button" class="btn white" data-act="plan-new">New plan</button></div>
@@ -1216,10 +1215,10 @@
     const start = pt.headBackBy - (o.walkIn || 0) * MIN;
     return `<div class="timeline">
       ${o.leave ? row('', pt.leaveBy, 'Leave by', o.leave) : ''}
-      ${row('', pt.meetAt, 'Be there by', o.own ? 'The time you set' : `About ${Math.round((pt.sunset - pt.meetAt) / MIN)} minutes before sunset, settled before the colour builds`)}
-      ${row('sun', pt.sunset, 'Sunset', 'Stay: the best colour often comes after the sun is down')}
+      ${row('', pt.meetAt, 'Be there by', o.own ? 'The time you set' : `${Math.round((pt.sunset - pt.meetAt) / MIN)} minutes before sunset, as the colour builds`)}
+      ${row('sun', pt.sunset, 'Sunset', 'Stay: the best colour often comes after')}
       ${row('', pt.stayUntil, 'Afterglow ends', o.twilight ? 'Twilight lasts all night here' : 'The last of the colour')}
-      ${row('', start, 'Start back by', o.twilight ? 'It stays light' : `${o.walkIn ? `A ${o.walkIn}-minute walk: at your car` : 'Leave'} before dark at ${esc(timeText(pt.headBackBy, tz))}`)}
+      ${row('', start, 'Start back by', o.twilight ? 'It stays light' : `${o.walkIn ? `${o.walkIn} min walk · at your car` : 'Leave'} before dark at ${esc(timeText(pt.headBackBy, tz))}`)}
     </div>`;
   }
 
@@ -1277,7 +1276,7 @@
         <label class="wide">Note for whoever you share it with<input id="planNote" maxlength="200" value="${esc(dr.note || '')}" placeholder="Park in car park B" autocomplete="off"></label>
       </div>`}</section>`;
     if (!mo.pt) return `${head}<div class="two"><div class="col"><section class="card"><p class="eyebrow">The evening</p><p>No sunset here on this date.</p></section></div><div class="col">${placeCard}</div></div>`;
-    const leaveSub = dr.start ? `From ${esc(dr.start.label)}: about ${mo.travel} min${dr.travelMin != null ? '' : mo.km >= 0.2 ? ` (${dist(mo.km)} away)` : ''}, ${dr.walkIn} min walk in, ${mo.buffer} min to spare` : '';
+    const leaveSub = dr.start ? `From ${esc(dr.start.label)} · ${mo.travel} min drive · ${dr.walkIn} min walk · ${mo.buffer} min spare` : '';
     const upd = p && DATA[p.id] && DATA[p.id].fetchedAt && DATA[p.id].source !== 'sample' ? timeText(DATA[p.id].fetchedAt, tz) : null;
     const timesCard = `<section class="card"><p class="eyebrow">The evening</p>${answer}
       ${changed ? `<p class="chg" role="note">${esc(changed)}${better ? ` ${esc(dayName(better.date, true))} looks better.` : ''}</p>` : ''}

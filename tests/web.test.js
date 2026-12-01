@@ -383,7 +383,7 @@ const server = http.createServer((req, res) => {
     check(await page.locator('[data-act="share-update"]').count() === 0, 'once sent, there is nothing left to update');
     // Travel time and home-by.
     await page.fill('#travelMin', '45'); await page.locator('#travelMin').dispatchEvent('change');
-    check(/about 45 min/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave by');
+    check(/45 min drive/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave by');
     await page.fill('#homeBy', '19:00'); await page.locator('#homeBy').dispatchEvent('change');
     check(/To be home by 7:00 pm, start back by/.test(norm(await text(page, '.home'))) && /minutes before the sun sets/.test(await text(page, '.home')), 'a home-by time that doesn’t fit says when you would have to start back');
     await page.fill('#homeBy', '23:00'); await page.locator('#homeBy').dispatchEvent('change');
