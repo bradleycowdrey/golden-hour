@@ -15,6 +15,8 @@ leave, what to bring, and when to head home. It is in the same family as
 
 This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.12.0.
 
+New in 0.12.1: a simpler Plan screen. Once the place is chosen, the times come first, then what to bring and getting home; the form shows only be there by, the walk and a note, with travel, home-by, kind of place and coordinates folded away. A phone on its side shows the plan in two columns, and Plans says when to leave.
+
 New in 0.12.0: a new top for Today. The score is the sun's path from one horizon to the other, with the sun where
 the evening scores, and on opening the sky unfolds from the top, the sun climbs its arc as the score counts up,
 and the week slides in from the side (not when motion is reduced). The week sits right under the answer, laid

@@ -989,3 +989,18 @@ button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webki
   .days.cols .day .pillar { height: 56px; }
 }
 .pagefoot .upd { display: inline-block; padding: 0 14px; border-radius: 999px; background: rgba(12,8,20,.6); text-shadow: none; }
+
+/* The Plan screen: the few fields most plans need, the rest folded away; two columns on a phone on its side. */
+.planmore summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 600; color: #FFE3B5; cursor: pointer; list-style: none; }
+.planmore summary::-webkit-details-marker { display: none; }
+.planmore summary::after { content: '›'; font-size: 18px; transition: transform .2s; }
+.planmore[open] summary::after { transform: rotate(90deg); }
+.planmore .form { margin-top: 6px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .screen .two.plan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 20px; align-items: start; }
+  .screen .row.top:has(+ .planhero) { margin: 0; min-height: 0; height: 0; position: relative; z-index: 2; }
+  .planhero { padding: 0 0 8px; }
+  .planhero h2 { font-size: 20px; }
+  .planhero .when { margin-top: 4px; }
+  .planacts .btn { min-height: 44px; }
+}

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const G = window.GH;
-  const VERSION = '0.12.0';
+  const VERSION = '0.12.1';
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -1246,7 +1246,7 @@
       const chip = r ? `<span class="v ${r.verdict}">${icon(r)}${answerShort(r)}</span>` : '';
       const changed = changeText(pl.scoreAtSave, r);
       return `<button type="button" class="plan-row" data-act="plan-open" data-id="${esc(pl.id)}"><span><span class="n">${esc(pl.spot.name || 'No place yet')}</span><br>
-        <span class="r">${esc(dayName(pl.date, true))}, ${esc(dateText(pl.date))}${pl.times ? `<br>Be there by ${esc(timeText(pl.times.meetAt, pl.tz))}` : ''}</span>
+        <span class="r">${esc(dayName(pl.date, true))}, ${esc(dateText(pl.date))}${pl.times ? `<br>Leave by ${esc(timeText(pl.times.leaveBy, pl.tz))} · there by ${esc(timeText(pl.times.meetAt, pl.tz))}` : ''}</span>
         ${changed ? `<br><span class="r chg">${esc(changed)}</span>` : ''}</span><span class="sp"></span>${chip}<span aria-hidden="true">›</span></button>`;
     };
     return `<div class="row top"><h1>Plans</h1><span class="sp"></span><button type="button" class="btn white" data-act="plan-new">New plan</button></div>
@@ -1330,14 +1330,16 @@
       ${past ? '' : `<div class="row" data-gap>${p ? `<button type="button" class="btn" data-act="plan-pick">Places near ${esc(p.name)}</button>` : ''}<button type="button" class="btn" data-act="pin-here">Pin my location</button></div>
       <div class="form" data-gap>
         <label class="wide">Name<input id="spotName" maxlength="60" value="${esc(dr.spot.name)}" placeholder="West ridge car park" autocomplete="off"></label>
-        <label>Kind of place<select id="spotType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${dr.spot.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-        <label>Walk in, minutes<input id="walkIn" type="number" inputmode="numeric" min="0" max="240" value="${dr.walkIn}"></label>
         <label>Be there by<input id="arriveBy" type="time" value="${esc(dr.arriveBy || (mo.pt ? hhmm(mo.pt.meetAt, tz) : ''))}"></label>
+        <label>Walk in, minutes<input id="walkIn" type="number" inputmode="numeric" min="0" max="240" value="${dr.walkIn}"></label>
+        <label class="wide">Note for whoever you share it with<input id="planNote" maxlength="200" value="${esc(dr.note || '')}" placeholder="Park in car park B" autocomplete="off"></label>
+      </div>
+      <details class="planmore" data-gap${S.view.more ? ' open' : ''}><summary>Travel, home by, kind of place</summary><div class="form">
         <label>Travel, minutes<input id="travelMin" type="number" inputmode="numeric" min="0" max="600" value="${mo.travel}"></label>
         <label>Home by (optional)<input id="homeBy" type="time" value="${esc(dr.homeBy || '')}"></label>
+        <label>Kind of place<select id="spotType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${dr.spot.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         <label>Coordinates<input id="coords" value="${esc(coords)}" placeholder="39.7392, -104.9903" autocomplete="off"></label>
-        <label class="wide">Note for whoever you share it with<input id="planNote" maxlength="200" value="${esc(dr.note || '')}" placeholder="Park in car park B" autocomplete="off"></label>
-      </div>`}</section>`;
+      </div></details>`}</section>`;
     if (!mo.pt) return `${head}<div class="two"><div class="col"><section class="card"><p class="eyebrow">The evening</p><p>No sunset here on this date.</p></section></div><div class="col">${placeCard}</div></div>`;
     const leaveSub = dr.start ? `From ${esc(dr.start.label)} · ${mo.travel} min drive · ${dr.walkIn} min walk · ${mo.buffer} min spare` : '';
     const upd = p && DATA[p.id] && DATA[p.id].fetchedAt && DATA[p.id].source !== 'sample' ? timeText(DATA[p.id].fetchedAt, tz) : null;
@@ -1364,7 +1366,9 @@
     const home = gettingHome({ pt: mo.pt, tz, walkIn: dr.walkIn, spot: mo.hasPin ? dr.spot : { name: dr.spot.name, lat: null }, twilight: mo.times.state === 'twilight', date: dr.date,
       homeBy: clockOn(dr.date, dr.homeBy, tz), travel: mo.travel });
     preparePlanCard();
-    return `${head}${actions}<div class="two"><div class="col">${timesCard}${home}</div><div class="col">${placeCard}${lightCard(mo.ev, tz, upd)}${bring}${foot}</div></div>`;
+    // With the place chosen, the times lead and the place is there to change; without it, choosing it comes first.
+    return mo.hasPin ? `${head}${actions}<div class="two plan"><div class="col">${timesCard}${bring}${home}</div><div class="col">${placeCard}${lightCard(mo.ev, tz, upd)}${foot}</div></div>`
+      : `${head}${actions}<div class="two plan"><div class="col">${placeCard}${timesCard}</div><div class="col">${bring}${home}${lightCard(mo.ev, tz, upd)}${foot}</div></div>`;
   }
 
   function directionsUrl(spot) {
@@ -2200,6 +2204,7 @@
     'share-update'() { shareGo(); },
     calendar() { addToCalendar(); },
   };
+  document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.planmore') && S.view) S.view.more = e.target.open; }, true);
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el || el.tagName === 'INPUT') return;
