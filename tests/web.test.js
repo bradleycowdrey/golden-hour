@@ -643,15 +643,15 @@ const server = http.createServer((req, res) => {
     check(await page.locator('.small').filter({ hasText: 'Add another place to swipe between them' }).count() === 0, 'the one-location hint is gone');
     const snap = await page.evaluate(() => getComputedStyle(document.getElementById('pager')).scrollSnapType);
     check(/x mandatory/.test(snap), 'pages snap, one place to a screen');
-    // A touch swipe that starts on the place card moves between locations.
-    const card = await page.locator(CUR + '.pick').boundingBox();
+    // A touch swipe that starts on the week, laid across the screen, still moves between locations.
+    const card = await page.locator(CUR + '.daily .days').boundingBox();
     const cdp = await context.newCDPSession(page);
     const y = card.y + card.height / 2;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 60, y }] });
     for (let x = 80; x <= 340; x += 26) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const swiped = await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero h2').textContent.trim() === 'Denver', null, { timeout: 5000 }).then(() => true).catch(() => false);
-    check(swiped, 'a swipe that starts on the place card changes location');
+    check(swiped, 'a swipe that starts on the week changes location');
     check((await text(page, '#bar .count')).trim() === '1 of 2' && await page.locator('#bar .dot[aria-current="true"]').getAttribute('aria-label') === 'Denver', 'and the dots follow');
     await page.locator('#bar .dot').nth(1).click();
     await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero h2').textContent.trim() === 'Boulder');

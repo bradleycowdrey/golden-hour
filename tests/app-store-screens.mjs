@@ -177,8 +177,8 @@ const STORIES = [
       let err;
       for (const y of [76, 96, 116, 136, 60, 156, 176, 40, 196]) { try { await scrollTo(page, CUR.trim(), CUR + '.daily', y, false, 24); err = null; break; } catch (e) { err = e; } }
       // Since 0.11.0 the place card sits right above the week, and no height clears both the island and the tab bar.
-      // Until the screen is re-tuned, take the week with its card just under the status bar and say so.
-      if (err) { console.log('evenings-ahead: no fully clean position; using the week card under the status bar'); await page.evaluate((q) => { const e = document.querySelector(q + '.daily'), b = document.querySelector(q.trim()); b.scrollTop += e.getBoundingClientRect().top - 66; }, CUR); }
+      // Since 0.12.0 the week sits under the answer: take it with "Go tonight" just below the island, and say so.
+      if (err) { console.log('evenings-ahead: no fully clean position; using the week card under the status bar'); await page.evaluate((q) => { const e = document.querySelector(q + '.daily'), b = document.querySelector(q.trim()); b.scrollTop += e.getBoundingClientRect().top - 204; }, CUR); }
       await settle(page);
     } },
   { slug: 'places', head: 'Find the best\nplace to watch.', sub: 'Viewpoints, parks and rooftops, with filters.',
