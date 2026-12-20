@@ -11,6 +11,7 @@ import WebKit
 /// step, and "Add to calendar" opens Calendar's own new-event sheet.
 @main
 struct GoldenHourApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = WebModel()
 
     var body: some Scene {
@@ -35,6 +36,26 @@ struct GoldenHourApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+        }
+    }
+}
+
+/// Golden Hour opens upright, then turns with the phone: portrait while the first page loads and its opening plays,
+/// then landscape as well (the page lays itself out in two columns on its side). Upside down is never offered.
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    static var orientations: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.orientations
+    }
+
+    /// From now on the app turns with the phone.
+    static func allowTurning() {
+        guard orientations != .allButUpsideDown else { return }
+        orientations = .allButUpsideDown
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
         }
     }
 }
@@ -102,10 +123,16 @@ final class WebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code == NSURLErrorCancelled { return }
         failed = true
+        AppDelegate.allowTurning()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         failed = false
+        // The page's opening takes a little over two seconds; after it, the phone may be turned.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(2400))
+            AppDelegate.allowTurning()
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

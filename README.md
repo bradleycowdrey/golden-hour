@@ -13,10 +13,17 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.11.2.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.12.0.
 
-New in 0.11.2: Golden Hour asks you to agree to the Terms the first time it opens, and a link you share to
-tonight or the week no longer carries a precise position: it says where to about a kilometre, no finer.
+New in 0.12.0: a new top for Today. The score is the sun's path from one horizon to the other, with the sun where
+the evening scores, and on opening the sky unfolds from the top, the sun climbs its arc as the score counts up,
+and the week slides in from the side (not when motion is reduced). The week sits right under the answer, laid
+across the screen as one column per evening, each a pillar of that evening's sky as tall as its score; tap one for
+its sheet, and the sheet steps sideways from evening to evening. In the last three hours before a Go or Maybe
+sunset, a countdown sits under the times. On the iPhone the app opens upright, then turns with the phone: on its
+side, the answer stays on the left and the rest scrolls beside it. Fewer words everywhere: places say how hard
+they are to reach only when it isn't easy, the sample forecast is one line, and a day's sheet carries its place
+under the date.
 
 ## What it does
 
@@ -78,7 +85,8 @@ it by hand. Bump `VERSION` and rebuild to release.
 ## iPhone (TestFlight)
 
 `ios/` holds a first iPhone app: the web app in a full-screen web view, loading the published site, which
-keeps it working offline once opened. Links that leave the site open in their own apps. It has no widget,
+keeps it working offline once opened. It opens in portrait and, once the first page has loaded and its opening
+has played, turns to landscape with the phone (never upside down). Links that leave the site open in their own apps. It has no widget,
 notifications or calendar feed yet; those need native code.
 
 `.github/workflows/ios-testflight.yml` compiles it on every change and uploads it to TestFlight from `main`.

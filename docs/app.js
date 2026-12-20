@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const G = window.GH;
-  const VERSION = '0.11.2';
+  const VERSION = '0.12.0';
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -428,7 +428,7 @@
     if (key === skyKey) return;
     skyKey = key;
     const sky = $('.sky'), layer = document.createElement('div');
-    layer.className = 'layer';
+    layer.className = 'layer' + (!sky.children.length && motionOK() ? ' curtain' : '');
     layer.innerHTML = skyScene(r, x, seed);
     for (const el of $$('[data-o]', layer)) el.style.opacity = el.dataset.o;
     sky.appendChild(layer);
@@ -438,6 +438,45 @@
   /** The evening a place's page is showing, and its sky. */
   function shownEvening(p) { const evs = evenings(p); return evs[focusDay(p, evs)]; }
   function skyOf(p) { const ev = shownEvening(p); setSky(ev.rating, ev.x, p.id + ev.date); if (ev.rating) prepareCard(p); }
+
+  // ---------- The opening: once per place per visit, the sky unfolds from the top, the page rises into place, the
+  // sun climbs its arc from the horizon as the score counts up, and the week slides in from the side. Skipped when
+  // motion is reduced, and for automated browsers (tests and the App Store pictures see the page at rest). ----------
+  const motionOK = () => !navigator.webdriver && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const intro = {};          // placeId → when its opening began (performance.now())
+  const INTRO_MS = 1500;     // the longest part of it, the last column of the week
+  let introShown = false;    // the opening plays once per launch: a place swiped to later simply appears
+  /** Called whenever a page's contents are (re)drawn: an opening under way carries on where it was. */
+  function introMark(pg, id) {
+    if (!pg || id !== S.current || !motionOK() || !$('.hero.answer', pg)) return;
+    const t = performance.now();
+    if (!intro[id]) { if (introShown) return; introShown = true; intro[id] = t; introClimb(id); }
+    const el = t - intro[id];
+    if (el > INTRO_MS) { pg.classList.remove('intro'); return; }
+    pg.style.setProperty('--el', `-${Math.round(el)}ms`);
+    pg.classList.add('intro');
+    clearTimeout(pg.introTimer);
+    pg.introTimer = setTimeout(() => pg.classList.remove('intro'), INTRO_MS - el);
+  }
+  /** The sun climbs from the left-hand horizon to the score, drawing the arc behind it; the number counts up with it. */
+  function introClimb(id) {
+    const t0 = intro[id], ease = (k) => 1 - Math.pow(1 - k, 3);
+    const step = () => {
+      const k = Math.max(0, Math.min(1, (performance.now() - t0 - 160) / 1050)), e = ease(k);
+      const pg = $$('.page').find((x) => x.dataset.id === id), dial = pg && $('.dial', pg);
+      if (dial) {
+        const f = Math.max(0.0001, +dial.dataset.frac * e), [x, y] = dialAt(f);
+        $('.arc', dial).setAttribute('stroke-dasharray', `${(DIAL.len * f).toFixed(1)} ${(DIAL.len + 20).toFixed(1)}`);
+        $('.sunwrap', dial).setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+        $('.pool', dial).setAttribute('cx', x.toFixed(1));
+        $('.hscore b', dial).textContent = k < 1 ? (+dial.dataset.score * e).toFixed(1) : dial.dataset.score;
+      }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  // The countdown to sunset under tonight's times, kept to the minute.
+  setInterval(() => { for (const el of $$('.cdown[data-at]')) el.textContent = untilText(+el.dataset.at); }, 15000);
 
   function toast(text, action, onAction) {
     const t = $('#toast');
@@ -485,7 +524,7 @@
       pager.scrollLeft = Math.max(0, S.places.findIndex((p) => p.id === S.current)) * pager.clientWidth;
       pager.addEventListener('scroll', onSwipe, { passive: true });
       const p = place();
-      if (p) skyOf(p);
+      if (p) { skyOf(p); introMark($$('.page', pager).find((x) => x.dataset.id === p.id), p.id); }
     }
     const sc = $('.screen', v);
     if (sc) { sc.dataset.key = viewKey(view); sc.scrollTop = keep; }
@@ -511,7 +550,7 @@
     const top = pg.scrollTop;
     $('.inner', pg).innerHTML = pageHtml(p);
     dyn(pg); pg.scrollTop = top;
-    if (p.id === S.current) { skyOf(p); drawBanner(); }
+    if (p.id === S.current) { skyOf(p); drawBanner(); introMark(pg, p.id); }
   }
   /** A swipe has settled on (or is passing) another place: it becomes the current one. */
   let swipeFrame = 0;
@@ -902,20 +941,39 @@
   function answerBlock(ev, p, evs) {
     const r = ev.rating, t = shownTimes(p, ev), next = r.verdict === 'skip' ? nextGood(evs, ev) : null;
     const tail = r.verdict === 'skip' ? (next ? ` Try ${esc(dayName(next.date, true))}.` : '') : r.tier === 'outlook' ? ' Could change.' : '';
-    // The rating is the picture: the sun's arc over the horizon, filled as far as the score, with the number inside.
-    const frac = Math.max(0.04, Math.min(1, r.score / 5)), L = Math.PI * 104, a = Math.PI * frac;
-    const sx = (130 - 104 * Math.cos(a)).toFixed(1), sy = (124 - 104 * Math.sin(a)).toFixed(1);
-    const dial = `<div class="dial v-${r.verdict}" aria-hidden="true"><svg viewBox="0 0 260 140" focusable="false">
-        <defs><linearGradient id="dialg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#EE6F4F"/><stop offset=".55" stop-color="#F9B15E"/><stop offset="1" stop-color="#FFE29A"/></linearGradient>
-          <radialGradient id="dialsun"><stop offset="0" stop-color="#FFF6D8"/><stop offset=".45" stop-color="#FFD27A"/><stop offset="1" stop-color="#FFD27A" stop-opacity="0"/></radialGradient></defs>
-        <path class="trk" d="M26 124A104 104 0 0 1 234 124" fill="none" stroke-width="10" stroke-linecap="round"/>
-        <path class="arc" d="M26 124A104 104 0 0 1 234 124" fill="none" stroke="url(#dialg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(L * frac).toFixed(1)} ${(L + 20).toFixed(1)}"/>
-        <circle class="glow" cx="${sx}" cy="${sy}" r="20" fill="url(#dialsun)"/><circle class="sun" cx="${sx}" cy="${sy}" r="7.500"/>
-        <line class="hz" x1="6" y1="134" x2="254" y2="134" stroke-width="1.500" stroke-linecap="round"/></svg>
+    // The rating is the picture: the sun's path from one horizon to the other, filled as far as the score, the sun
+    // where it stops, the number under it. On first open the sun rises along it (introPlay, below).
+    const frac = Math.max(0.04, Math.min(1, r.score / 5));
+    const dial = `<div class="dial v-${r.verdict}" data-frac="${frac.toFixed(3)}" data-score="${scoreText(r)}" aria-hidden="true">${dialSvg(frac)}
       <p class="hscore c-${r.colourClass.toLowerCase()}"><b class="num">${scoreText(r)}</b><span> of 5</span></p></div>`;
+    const cd = ev.day === 0 && r.verdict !== 'skip' && ev.times.sunset != null && now() < ev.times.sunset && ev.times.sunset - now() < 3 * HOUR ? `<p class="cdown" data-at="${ev.times.sunset}" aria-hidden="true">${esc(untilText(ev.times.sunset))}</p>` : '';
     return `${dial}<p class="ans" aria-hidden="true"><span>${esc(answerText(ev))}</span></p>
       <p class="reason" aria-hidden="true">${esc(r.reason)}${tail}</p>
-      <p class="atimes" aria-hidden="true"><b>Sunset ${esc(timeText(t.sunset, p.tz))}</b>${r.verdict === 'skip' ? '' : ` · be there by ${esc(timeText(t.bestStart - 20 * MIN, p.tz))}`}</p>`;
+      <p class="atimes" aria-hidden="true"><b>Sunset ${esc(timeText(t.sunset, p.tz))}</b>${r.verdict === 'skip' ? '' : ` · be there by ${esc(timeText(t.bestStart - 20 * MIN, p.tz))}`}</p>${cd}`;
+  }
+  // The dial's geometry: a semicircle of radius 128 standing on the horizon at y 150, in a 320 × 172 box.
+  const DIAL = { cx: 160, cy: 150, r: 128, len: Math.PI * 128 };
+  const dialAt = (f) => { const a = Math.PI * f; return [DIAL.cx - DIAL.r * Math.cos(a), DIAL.cy - DIAL.r * Math.sin(a)]; };
+  function dialSvg(frac) {
+    const [sx, sy] = dialAt(frac), arc = `M${DIAL.cx - DIAL.r} ${DIAL.cy}A${DIAL.r} ${DIAL.r} 0 0 1 ${DIAL.cx + DIAL.r} ${DIAL.cy}`;
+    const rays = Array.from({ length: 12 }, (_, k) => { const a = k * Math.PI / 6; return `<path d="M${(Math.cos(a) * 15).toFixed(1)} ${(Math.sin(a) * 15).toFixed(1)}L${(Math.cos(a) * 21).toFixed(1)} ${(Math.sin(a) * 21).toFixed(1)}"/>`; }).join('');
+    return `<svg viewBox="0 -14 320 186" focusable="false">
+        <defs><linearGradient id="dialg" gradientUnits="userSpaceOnUse" x1="32" y1="0" x2="288" y2="0"><stop offset="0" stop-color="#EE6F4F"/><stop offset=".55" stop-color="#F9B15E"/><stop offset="1" stop-color="#FFE29A"/></linearGradient>
+          <linearGradient id="dialhz" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <radialGradient id="dialsun"><stop offset="0" stop-color="#FFF6D8"/><stop offset=".4" stop-color="#FFD27A" stop-opacity=".8"/><stop offset="1" stop-color="#FFB45E" stop-opacity="0"/></radialGradient>
+          <radialGradient id="dialpool" cx=".5" cy="0" r=".5"><stop offset="0" stop-color="#FFC57A" stop-opacity=".55"/><stop offset="1" stop-color="#FFC57A" stop-opacity="0"/></radialGradient></defs>
+        <path class="trk" d="${arc}" fill="none" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 7"/>
+        <path class="arc" d="${arc}" fill="none" stroke="url(#dialg)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(DIAL.len * frac).toFixed(1)} ${(DIAL.len + 20).toFixed(1)}"/>
+        <ellipse class="pool" cx="${sx.toFixed(1)}" cy="${DIAL.cy + 1}" rx="70" ry="18" fill="url(#dialpool)"/>
+        <line class="hz" x1="0" y1="${DIAL.cy + 1}" x2="320" y2="${DIAL.cy + 1}" stroke="url(#dialhz)" stroke-width="1.5"/>
+        <g class="sunwrap" transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle class="glow" r="34" fill="url(#dialsun)"/><g class="rays" stroke-width="2" stroke-linecap="round">${rays}</g><circle class="sun" r="9"/></g></svg>`;
+  }
+  /** "Sunset in 2 h 05 min", "Sunset in 12 min", or "The sun is setting" in its last minute. */
+  function untilText(at) {
+    const m = Math.ceil((at - now()) / MIN);
+    if (m <= 1) return 'The sun is setting';
+    const h = Math.floor(m / 60), mm = m % 60;
+    return `Sunset in ${h ? `${h} h ${String(mm).padStart(2, '0')} min` : `${mm} min`}`;
   }
   function spokenAnswer(ev, p, evs) {
     const r = ev.rating, next = r.verdict === 'skip' ? nextGood(evs, ev) : null;
@@ -962,8 +1020,7 @@
       const w = G.lightWindows(ev.times), short = (ms) => f(ms).replace(/\s?[ap]m$/i, '');
       facts = `<div class="pfacts"><span><small>Leave by</small><b class="num">${f(pt.leaveBy)}</b></span>
         ${w ? `<span><small>Golden hour</small><b class="num">${short(w.golden[0])}–${short(w.golden[1])}</b></span>` : ''}
-        ${ev.times.state === 'ok' ? `<span><small>Start back by</small><b class="num">${f(G.startBackBy(pt, walkIn))}</b></span>` : ''}</div>
-        <p class="small pnote">${[ev.x && ev.x.apparent != null ? `${two(G.tempText(ev.x.apparent, settings.imperialFirst))} at sunset` : '', best.wheelchair === 'yes' ? 'step-free' : best.wheelchair === 'no' ? 'not step-free' : '', ev.times.state === 'ok' ? `dark by ${f(ev.times.lastLight)}` : ''].filter(Boolean).join(' · ')}</p>`;
+        ${ev.times.state === 'ok' ? `<span><small>Start back by</small><b class="num">${f(G.startBackBy(pt, walkIn))}</b></span>` : ''}</div>`;
     }
     return `<section class="card pick"><p class="eyebrow">${best && best.cat === 'own' ? 'Your spot' : 'Where to watch'}</p>
       ${best ? spotRow(best, p, null, null, null, nearText(p, best)) : placesState(p)}${facts}
@@ -984,17 +1041,19 @@
     const later = evs.find((e) => !e.rating && e.day > 5), today = localDate(now(), p.tz);
     const rated = evs.some((e) => e.rating), unrated = evs.find((e) => !e.rating && e.times.state !== 'none');
     return `<section class="card daily"><p class="eyebrow">${TI.cal}<span>The evenings ahead</span><span class="sp"></span><button type="button" class="link" data-act="share-week" data-place="${esc(p.id)}">Share the week</button></p>
-      <div class="days">${evs.filter((e) => (rated ? e.rating || e.times.state === 'none' : e.day <= 5)).map((e) => dayRow(e, p)).join('')}
-        ${rated && unrated ? `<div class="day later"><span class="why">${esc(dayName(unrated.date, true))} onwards: too early for colour</span></div>` : !rated && later ? `<div class="day later"><span class="why">${esc(dayName(later.date, true))}, ${esc(dateText(later.date))} and beyond: too early for colour</span></div>` : ''}</div>
-      <label class="anydate"><span class="btn">Pick another date</span><input type="date" id="anyDate" data-place="${esc(p.id)}" min="${today}" max="${addDays(today, 366)}" aria-label="See the sunset times on another date"></label>
-      <p class="small muted" data-gap>${evs[0].times.sunset != null ? `Sunset is about ${esc(timeText(evs[0].times.sunset, p.tz))} all week. ` : ''}Tap an evening for its times. Three to five days out could change.</p></section>`;
+      <div class="days${rated ? ' cols' : ''}">${evs.filter((e) => (rated ? e.rating || e.times.state === 'none' : e.day <= 5)).map((e) => dayRow(e, p)).join('')}</div>
+        <div class="wkfoot"><p class="small muted" data-gap>${evs[0].times.sunset != null ? `Sunset is about ${esc(timeText(evs[0].times.sunset, p.tz))} all week.` : ''}
+          </p>
+        <label class="anydate"><span class="btn">Another date</span><input type="date" id="anyDate" data-place="${esc(p.id)}" min="${today}" max="${addDays(today, 366)}" aria-label="See the sunset times on another date"></label></div></section>`;
   }
 
   /** One place's page: the answer, one time, one place and the way to plan it; then why, more places and the week. */
   function pageHtml(p) {
     const d = DATA[p.id] || {}, evs = evenings(p), f = focusDay(p, evs), ev = evs[f], r = ev.rating;
-    const head = `${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : ''}<button type="button" class="circle herogear" data-act="settings" aria-label="Settings">${BAR.gear}</button><h2>${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}</h2>
-      <p class="when">${esc(dayName(ev.date, true))}, ${esc(dateText(ev.date))}${p.region ? ` · ${esc(p.region)}` : ''}</p>`;
+    const head = `<div class="htop"><button type="button" class="circle herogear" data-act="settings" aria-label="Settings">${BAR.gear}</button>
+      <div class="hplace"><h2>${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}</h2>
+      <p class="when">${esc(dayName(ev.date, true))}, ${esc(dateText(ev.date))}${p.region ? ` · ${esc(p.region.split(', ')[0])}` : ''}</p></div>
+      ${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : '<span class="circle ghost" aria-hidden="true"></span>'}</div>`;
     let hero;
     const upd = updatedLine(p);
     if (ev.times.state === 'none') hero = `<section class="hero">${head}<p class="none">No sunset here on this date</p><p class="reason">${ev.times.polar === 'day' ? 'The sun stays up all night.' : 'The sun stays below the horizon.'}</p></section>`;
@@ -1006,10 +1065,10 @@
     else hero = `<section class="hero skeleton" aria-busy="true">${head}<div class="bone" data-w="40"></div><div class="bone" data-w="60"></div><div class="bone" data-w="50"></div></section>`;
 
     const warns = r ? r.warnings.map((w) => `<div class="warn" role="note">${ICON.warn}<span>${esc(w.text)}</span></div>`).join('') : '';
-    const sample = p.sample ? `<section class="card ask"><h3>This is a sample forecast</h3><p>Add where you are to see the real one.</p><div class="row" data-gap><button type="button" class="btn white" data-act="add-place">Add my place</button></div></section>` : '';
+    const sample = p.sample ? `<section class="card ask"><p>This is a sample forecast. Add where you are for the real one.</p><button type="button" class="btn white" data-act="add-place">Add my place</button></section>` : '';
     const lone = !p.sample && S.places.length === 1 ? '<span>Add another place to swipe between them. </span>' : '';
-    return `<div class="two"><div class="col">${hero}${warns}${pickCard(p, ev, evs)}${sample}${howWasIt(p, evs)}</div>
-      <div class="col">${weekCard(p, evs)}${ev.times.state === 'none' ? '' : morePlaces(p, ev)}${whyFold(ev, p)}</div></div>
+    return `<div class="two"><div class="col lead">${hero}${warns}${weekCard(p, evs)}</div>
+      <div class="col">${pickCard(p, ev, evs)}${sample}${howWasIt(p, evs)}${ev.times.state === 'none' ? '' : morePlaces(p, ev)}${whyFold(ev, p)}</div></div>
       <div class="pagefoot">${r && !/stale/.test(upd) ? upd : ''}${lone ? `<p class="small">${lone}</p>` : ''}</div>`;
   }
 
@@ -1018,7 +1077,7 @@
   function lightCard(ev, tz, deciding) {
     const t = ev.times, w = G.lightWindows(t), f = (ms) => esc(timeText(ms, tz));
     if (!w) return '';
-    const rows = [`<li><span><b>Golden hour ${f(w.golden[0])} to ${f(w.golden[1])}</b><br><span class="small muted">The sun low and warm, through sunset${t.sunset != null ? ` at ${f(t.sunset)}` : ''} and into the afterglow.</span><br><span class="small muted">Low, warm light: the time for portraits.</span></span></li>`];
+    const rows = [`<li><span><b>Golden hour ${f(w.golden[0])} to ${f(w.golden[1])}</b><br><span class="small muted">Low, warm light, through sunset and into the afterglow.</span></span></li>`];
     if (w.blue) rows.push(`<li><span><b>Blue hour ${f(w.blue[0])} to ${f(w.blue[1])}</b><br><span class="small muted">Soft blue light after the glow fades, then dark.</span></span></li>`);
     if (t.azimuth != null) rows.push(`<li><span>The sun sets to the ${esc(compass(t.azimuth))} (${pointOf(t.azimuth)}, ${Math.round(t.azimuth)}°).</span></li>`);
     if (deciding && ev.rating && ev.day <= 1) {
@@ -1032,10 +1091,10 @@
     if (!p) return '';
     const today = localDate(now(), p.tz), bp = bestPlace(p), ev = eveningOn(p, sh.date, bp && bp.lat != null ? { at: { lat: bp.lat, lon: bp.lon } } : undefined), r = ev.rating, t = ev.times, d = DATA[p.id] || {};
     const arrow = (n, on) => `<button type="button" class="circle sm" data-act="sheet-step" data-d="${n}" aria-label="${n < 0 ? 'The evening before' : 'The next evening'}"${on ? '' : ' disabled'}>${n < 0 ? '‹' : '›'}</button>`;
-    const head = `<div class="sh-head"><button type="button" class="done" data-act="sheet-close">Done</button><h2 id="sheetTitle">${esc(dayName(sh.date, true))}, ${esc(dateText(sh.date))}</h2><span class="nav">${arrow(-1, sh.date > today)}${arrow(1, sh.date < addDays(today, 366))}</span></div>`;
-    if (t.state === 'none') return `${head}<section class="hero sheethero"><p class="when">${esc(p.name)}</p><p class="none">No sunset here on this date</p></section>`;
-    const hero = r ? `<section class="hero answer sheethero v-${r.verdict}" aria-label="${esc(spokenAnswer(ev, p, evenings(p)))}"><p class="when">${esc(p.name)}</p>${answerBlock(ev, p, evenings(p))}</section>`
-      : `<section class="hero sheethero"><p class="when">${esc(p.name)}</p><p class="ans plain"><span>Sunset ${esc(timeText(t.sunset, p.tz))}</span></p>
+    const head = `<div class="sh-head"><button type="button" class="done" data-act="sheet-close">Done</button><div class="sh-t"><h2 id="sheetTitle">${esc(dayName(sh.date, true))}, ${esc(dateText(sh.date))}</h2><p class="sh-sub">${esc(p.name)}</p></div><span class="nav">${arrow(-1, sh.date > today)}${arrow(1, sh.date < addDays(today, 366))}</span></div>`;
+    if (t.state === 'none') return `${head}<section class="hero sheethero"><p class="none">No sunset here on this date</p></section>`;
+    const hero = r ? `<section class="hero answer sheethero v-${r.verdict}" aria-label="${esc(spokenAnswer(ev, p, evenings(p)))}">${answerBlock(ev, p, evenings(p))}</section>`
+      : `<section class="hero sheethero"><p class="ans plain"><span>Sunset ${esc(timeText(t.sunset, p.tz))}</span></p>
           <p class="reason">${ev.day > 5 ? 'Times are exact. Colour can’t be forecast yet.' : 'No forecast for this evening yet.'}</p></section>`;
     const warns = r ? r.warnings.map((w) => `<div class="warn" role="note">${ICON.warn}<span>${esc(w.text)}</span></div>`).join('') : '';
     const cta = now() < endOf(ev, p) ? `<div class="cta"><button type="button" class="btn primary" data-act="plan-new" data-date="${ev.date}" data-place="${esc(p.id)}">Plan ${esc(planWord(ev))}</button></div>` : '';
@@ -1093,6 +1152,8 @@
     const p = place(sh.placeId), today = localDate(now(), p.tz), next = addDays(sh.date, d);
     if (next < today || next > addDays(today, 366)) return;
     sh.date = next; drawSheet(true);
+    const el = $('#sheet');
+    if (el) el.classList.add(d > 0 ? 'from-r' : 'from-l');
   }
 
   const compass = (deg) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(G.normalize(deg) / 45) % 8];
@@ -1155,10 +1216,11 @@
     const sunset = st.sunset == null ? '' : esc(timeText(st.sunset, p.tz));
     if (ev.times.state === 'none') return `<div class="day none">${d}<span class="why">No sunset here on this date</span><span class="hi"></span></div>`;
     if (!ev.rating) return `<div class="day none">${d}<span class="why">${ev.day > 5 ? 'Too early to call' : 'No forecast yet'}</span><span class="hi"><span>Sunset ${sunset}</span></span></div>`;
-    const r = ev.rating, out = r.tier === 'outlook', cls = r.colourClass.toLowerCase();
-    return `<button type="button" class="day${out ? ' outlook' : ''}" data-act="day" data-date="${ev.date}" data-place="${esc(p.id)}" aria-label="${esc(label)}. ${esc(answerShort(r))}. ${esc(r.reason)}">${d}
+    const r = ev.rating, out = r.tier === 'outlook';
+    const [t, m, b] = skyFor(r);
+    return `<button type="button" class="day v-${r.verdict}${out ? ' outlook' : ''}${ev.day === 0 ? ' today' : ''}" data-act="day" data-date="${ev.date}" data-place="${esc(p.id)}" aria-label="${esc(label)}. ${esc(answerShort(r))}. ${esc(r.reason)}">${d}
       <span class="ic v ${r.verdict}" aria-hidden="true">${icon(r)}<small class="best">${word}</small></span>
-      <span class="cbar" aria-hidden="true"><i class="f-${r.verdict === 'go' ? cls : 'muted'}" data-w="${Math.max(4, Math.round(r.score * 20))}"></i></span>
+      <span class="pillar" aria-hidden="true"><i data-h="${Math.max(8, Math.round(r.score * 20))}" data-sky="${m},${mix(m, b, 0.55)},${b}"></i></span>
       <span class="sc num" aria-hidden="true">${scoreText(r)}</span></button>`;
   }
 
@@ -1549,7 +1611,7 @@
   function spotRow(s, p, i, act, date, extra) {
     return `<button type="button" class="srow" data-act="${act || 'spot-open'}" data-id="${esc(s.id)}" data-place="${esc(p.id)}"${date ? ` data-date="${date}"` : ''}>
       <span class="sbadge c-${s.cat} k-${kindIconName(s)}" aria-hidden="true">${kindIcon(s)}${i != null ? `<b class="rank">${i + 1}</b>` : s.cat === 'own' ? '<b class="rank own"><svg viewBox="0 0 40 40"><use href="#k-heart"/></svg></b>' : ''}</span>
-      <span class="sl"><span class="n">${esc(s.name)}</span><span class="r">${esc(s.kind || G.SPOT_CAT[s.cat] || '')} · ${away(s)}</span>${extra ? `<span class="r near">${esc(extra)}</span>` : ''}<span class="e e-${esc(s.cat === 'own' ? 'own' : s.effort || 'own')}">${esc(effortWord(s))}</span></span>
+      <span class="sl"><span class="n">${esc(s.name)}</span><span class="r">${esc(s.kind || G.SPOT_CAT[s.cat] || '')} · ${away(s)}</span>${extra ? `<span class="r near">${esc(extra)}</span>` : ''}${s.cat !== 'own' && (s.effort === 'easy' || s.effort === 'low') ? '' : `<span class="e e-${esc(s.cat === 'own' ? 'own' : s.effort || 'own')}">${esc(effortWord(s))}</span>`}</span>
       <span class="chev">${SP.chev}</span></button>`;
   }
 

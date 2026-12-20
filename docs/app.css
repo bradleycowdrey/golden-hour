@@ -229,7 +229,7 @@ table.cmp td button:hover { background: var(--fill-strong); }
   background: rgba(20,18,16,.9); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); border-top: .5px solid var(--hair); }
 .barbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; min-height: 52px; border: 0; border-radius: 12px; background: none; color: #E4DED5; font-size: 13px; font-weight: 500; }
 .barbtn svg { width: 24px; height: 24px; }
-.barbtn:hover { background: var(--fill); }
+@media (hover: hover) { .barbtn:hover { background: var(--fill); } }
 .dots { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; }
 .dot { width: 28px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; color: rgba(255,255,255,.45); }
 .dot i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
@@ -841,3 +841,151 @@ svg.horizon text { font: 500 14px var(--font); fill: rgba(255,255,255,.8); color
   .wbody { padding-top: 18px; } .wicon { width: 44px; height: 44px; margin-bottom: 10px; } .k-welcome h2 { font-size: 22px; } .k-welcome ul { margin-top: 14px; }
 }
 @media (max-height: 400px) { .wicon { display: none; } }
+
+/* ================= 0.12.0: the top of Today, the week across the screen, the opening, and landscape ================= */
+/* The top: one row for settings, the place and share; then the sun's path as a stage, the answer, the times. */
+.hero.answer, .hero { padding: 4px 0 8px; }
+.htop { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
+.htop .circle, .htop .herogear, .htop .heroshare { position: static; }
+.circle.ghost { visibility: hidden; }
+.hplace { min-width: 0; text-align: center; }
+.hero .hplace h2 { padding: 0; font-size: 19px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero .hplace .when { margin-top: 2px; font-size: 13px; color: var(--t85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.hero .dial { width: min(340px, 88cqw); margin: 10px auto 0; }
+.hero .dial svg { overflow: visible; }
+.hero .dial .trk { stroke: rgba(255,255,255,.4); }
+.hero .dial .sun { fill: #FFF6DC; }
+.hero .dial .rays { stroke: #FFE3A3; opacity: .85; animation: rays 40s linear infinite; }
+.hero .dial .glow { animation: breathe 4.5s ease-in-out infinite; }
+@keyframes rays { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(1.14); opacity: .8; } }
+.hero .dial.v-skip .rays, .hero .dial.v-skip .pool { display: none; }
+.hero .dial.v-skip .sun { fill: #E6E9F2; } .hero .dial.v-skip .glow { opacity: .35; animation: none; }
+.hero .dial.v-maybe .rays { opacity: .5; }
+.hero .hscore { bottom: 19%; font-size: 14px; letter-spacing: .02em; color: var(--t85); }
+.hero .hscore b { margin-bottom: 2px; font-size: 76px; font-size: min(76px, 20cqw); font-weight: 250; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.hero .ans { margin: 14px 0 0; font-size: 30px; font-size: min(30px, 8.4cqw); font-weight: 600; line-height: 1.1; letter-spacing: -.03em; }
+.hero.v-go .ans { color: #FFE7BE; }
+.hero .reason { max-width: 22em; margin: 6px auto 0; font-size: 16px; line-height: 1.35; color: var(--t85); }
+.hero .atimes { margin-top: 16px; }
+.hero .cdown { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; font-size: 14px; font-weight: 500; color: var(--t85); font-variant-numeric: tabular-nums; }
+.hero .cdown::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 0 rgba(244,184,96,.6); animation: ping 2.4s ease-out infinite; }
+@keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(244,184,96,0); } 100% { box-shadow: 0 0 0 0 rgba(244,184,96,0); } }
+
+/* The week: the rated evenings side by side, each a pillar of its own sky as tall as its score. Tap one for its sheet,
+   then swipe sideways from evening to evening there. */
+.daily .eyebrow { margin-bottom: 14px; }
+.days.cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: stretch; }
+.days.cols .day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; min-height: 0; padding: 8px 0 10px; border: 0; border-radius: 16px; background: none; color: inherit; text-align: center; }
+.days.cols .day.today { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.16); }
+.days.cols .day .d { font-size: 13px; font-weight: 600; line-height: 16px; color: var(--t85); }
+.days.cols .day.today .d { color: #fff; }
+.days.cols .day .ic { display: flex; flex-direction: column; align-items: center; gap: 4px; order: 3; }
+.days.cols .day .ic svg { width: 26px; height: 26px; }
+.days.cols .day .ic small.best { order: 2; font-size: 13px; font-weight: 600; line-height: 16px; letter-spacing: -.01em; }
+.days.cols .day .ic svg { order: 1; }
+.days.cols .day .pillar { order: 2; position: relative; width: 20px; height: 80px; border-radius: 10px; background: linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.07)); }
+.days.cols .day .pillar i { position: absolute; left: 0; right: 0; bottom: 0; min-height: 6px; border-radius: 10px; }
+.days.cols .day.v-go .pillar i { box-shadow: 0 0 14px rgba(255,177,60,.45); }
+.days.cols .day.v-skip .pillar i { filter: saturate(.3) brightness(.9); }
+.days.cols .day.outlook .pillar i { opacity: .7; }
+.days.cols .day .sc { order: 1; font-size: 17px; font-weight: 600; line-height: 20px; text-align: center; }
+.days.cols .day.v-skip .sc { color: var(--t85); }
+.days.cols .day.none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; text-align: center; }
+.days.cols .day.none .why { font-size: 13px; }
+.wkfoot { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: .5px solid var(--hair); }
+.wkfoot p { flex: 1; min-width: 0; margin: 0; text-align: left; line-height: 1.4; }
+.wkfoot .later { display: block; }
+.daily .wkfoot .anydate { flex: none; margin: 0; padding: 0; border: 0; min-height: 0; }
+.daily .wkfoot .anydate .btn { min-height: 44px; padding: 0 16px; font-size: 14px; }
+@media (hover: hover) { .days.cols .day:hover { background: rgba(255,255,255,.06); } }
+
+/* The opening (app.js, introMark): the sky unfolds from the top, then the page rises into place in order. */
+.sky .layer.curtain { animation: curtain .8s cubic-bezier(.32,.72,0,1) both; }
+@keyframes curtain { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes slidein { from { opacity: 0; transform: translateX(28px); } }
+@keyframes fadein { from { opacity: 0; } }
+.page.intro .hero > *, .page.intro .lead > .daily, .page.intro .col:not(.lead) > :first-child { animation: rise .6s cubic-bezier(.32,.72,0,1) both; animation-delay: calc(var(--d, 0ms) + var(--el, 0ms)); }
+.page.intro .hero > :nth-child(2) { --d: 60ms; }  .page.intro .hero > :nth-child(3) { --d: 300ms; }
+.page.intro .hero > :nth-child(4) { --d: 360ms; } .page.intro .hero > :nth-child(5) { --d: 420ms; }
+.page.intro .hero > :nth-child(6) { --d: 460ms; } .page.intro .hero > :nth-child(7) { --d: 480ms; }
+.page.intro .lead > .daily { --d: 460ms; } .page.intro .col:not(.lead) > :first-child { --d: 560ms; }
+.page.intro .days.cols .day { animation: slidein .5s cubic-bezier(.32,.72,0,1) both; animation-delay: calc(var(--d, 0ms) + 620ms + var(--el, 0ms)); }
+.page.intro .days.cols .day:nth-child(2) { --d: 40ms; }  .page.intro .days.cols .day:nth-child(3) { --d: 80ms; }
+.page.intro .days.cols .day:nth-child(4) { --d: 120ms; } .page.intro .days.cols .day:nth-child(5) { --d: 160ms; }
+.page.intro .days.cols .day:nth-child(6) { --d: 200ms; } .page.intro .days.cols .day:nth-child(7) { --d: 240ms; }
+.page.intro .days.cols .day .pillar i { animation: grow .7s cubic-bezier(.32,.72,0,1) both; transform-origin: bottom; animation-delay: calc(var(--d, 0ms) + 760ms + var(--el, 0ms)); }
+@keyframes grow { from { transform: scaleY(0); } }
+.page.intro .hscore span { animation: fadein .5s ease both; animation-delay: calc(900ms + var(--el, 0ms)); }
+
+/* The day sheet: the same dusk as the welcome, and a step to the next evening slides in from that side. */
+.sheet.k-day, .sheet.k-pick, .sheet.k-spot, .sheet.k-settings { background: radial-gradient(130% 40% at 50% 0%, rgba(238,111,79,.16), rgba(238,111,79,0) 72%), linear-gradient(#2B2036, #1B1622); }
+@keyframes stepr { from { opacity: 0; transform: translateX(32px); } }
+@keyframes stepl { from { opacity: 0; transform: translateX(-32px); } }
+.sheet.from-r > :not(.sh-head) { animation: stepr .3s cubic-bezier(.32,.72,0,1) both; }
+.sheet.from-l > :not(.sh-head) { animation: stepl .3s cubic-bezier(.32,.72,0,1) both; }
+.sheet.from-r, .sheet.from-l { animation: none; }
+
+/* Taps that feel native in the iPhone's web view. */
+html { -webkit-tap-highlight-color: transparent; }
+button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pager { touch-action: pan-x pan-y; }
+.circle, .barbtn, .dot { transition: transform .12s ease, background .2s; }
+.circle:active, .barbtn:active { transform: scale(.94); }
+
+/* Small phones: the week's words still fit their columns. */
+@media (max-width: 360px) { .days.cols { gap: 2px; } .days.cols .day .ic small.best { letter-spacing: -.03em; } .hero .ans { font-size: 28px; } }
+
+@media (max-height: 700px) and (orientation: portrait) {
+  .hero .dial { width: min(270px, 72cqw); margin-top: 4px; } .hero .hscore b { font-size: 60px; }
+  .hero .ans { margin-top: 8px; font-size: 26px; } .hero .atimes { margin-top: 10px; }
+}
+
+/* Desktop and tablet: the answer and the week on the left, where to watch on the right. */
+@media (min-width: 900px) { .two > .col.lead { position: sticky; top: 0; } .hero .dial { width: 340px; } }
+
+/* A phone turned on its side: the answer and the week on the left, held still, and the rest scrolling beside it;
+   a slimmer bar, and the notch's side kept clear. */
+@media (orientation: landscape) and (max-height: 540px) {
+  :root { --tabs-h: 50px; }
+  .page .inner, .screen .inner { max-width: 1100px; }
+  .page .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-auto-flow: dense; gap: 14px 20px; align-items: start; }
+  .page .two > .col { display: contents; }
+  .page .two > .col > * { grid-column: 2; }
+  .page .two > .col > .hero { grid-column: 1; grid-row: 1 / span 12; position: sticky; top: 0; }
+  .hero .dial { width: min(230px, 62cqw); margin-top: 4px; }
+  .hero .hscore b { font-size: 50px; }
+  .hero .ans { margin-top: 6px; font-size: 24px; }
+  .hero .reason { font-size: 14px; }
+  .hero .atimes { margin-top: 10px; padding: 8px 14px; font-size: 14px; }
+  .hero .cdown { margin-top: 8px; font-size: 13px; }
+  .days.cols .day .pillar { height: 56px; }
+  .bar { padding-top: 0; }
+  .bar { position: relative; min-height: var(--tabs-h); }
+  .barbtn { flex-direction: row; gap: 8px; min-height: 44px; }
+  .barbtn svg { width: 22px; height: 22px; }
+  .dotsrow { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); margin: 0; }
+  .sheet-back { padding-top: 8px; }
+  .sheet { max-width: 680px; }
+}
+@media (prefers-reduced-motion: reduce) { .hero .dial .rays, .hero .dial .glow, .hero .cdown::before { animation: none !important; } }
+
+/* Clarity pass: one style for text actions, the sheet's place under its date, the sample notice as one line. */
+.eyebrow .link, .more, .wkfoot .link { color: #FFE3B5; text-decoration: none; font-weight: 600; }
+.eyebrow .link { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.sh-t { min-width: 0; text-align: center; }
+.sh-t .sh-sub { margin-top: 1px; font-size: 13px; color: var(--t70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.ask { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.card.ask p { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--t85); }
+.card.ask .btn { flex: none; min-height: 44px; padding: 0 16px; font-size: 14px; }
+.sheethero { padding-top: 0; }
+.tl .what span { text-wrap: pretty; }
+.barbtn[aria-current="page"] svg { color: var(--amber); }
+.sbadge .rank { box-shadow: 0 0 0 2px #2B2036; }
+@media (max-height: 700px) and (orientation: portrait) {
+  .dotsrow { min-height: 28px; margin-bottom: -6px; } .dotsrow .dot { height: 28px; } .dotsrow .count { display: none; }
+  .days.cols .day .pillar { height: 56px; }
+}
+.pagefoot .upd { display: inline-block; padding: 0 14px; border-radius: 999px; background: rgba(12,8,20,.6); text-shadow: none; }
