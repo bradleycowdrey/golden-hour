@@ -388,7 +388,9 @@ const server = http.createServer((req, res) => {
     const up = (await shares(page))[1], upPlan = G.decodePlan(((up.text.match(/#p=(\S+)/) || [])[1]) || up.url.split('#p=')[1]);
     check(norm(up.text).startsWith(`Changed: now ${fmt(meet - 30 * MIN)}.`) && upPlan.changed === norm(`now ${fmt(meet - 30 * MIN)}`).replace(/ (am|pm)/, (m) => m) && upPlan.note === 'Park in car park B', 'Send update re-sends it with “Changed: now …” on top, and the note');
     check(await page.locator('[data-act="share-update"]').count() === 0, 'once sent, there is nothing left to update');
-    // Travel time and home-by.
+    // Travel time and home-by, folded away under the few fields most plans need.
+    check(!(await page.locator('#travelMin').isVisible()) && await page.locator('#arriveBy').isVisible() && await page.locator('#planNote').isVisible(), 'the Plan screen shows be there by, the walk and the note; travel and home-by are folded away');
+    await page.click('.planmore summary');
     await page.fill('#travelMin', '45'); await page.locator('#travelMin').dispatchEvent('change');
     check(/· 50 min/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave (45 min drive and the 5 min walk)');
     await page.fill('#homeBy', '19:00'); await page.locator('#homeBy').dispatchEvent('change');
