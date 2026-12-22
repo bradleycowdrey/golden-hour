@@ -27,13 +27,14 @@ under the date.
 
 ## What it does
 
-- **One answer.** Open it and the top of the page says "Go tonight", "Maybe tonight" or "Not tonight", why,
-  and one time: sunset, and when to be there. A Not tonight names the next good evening. The score, the
-  colour class and every input are one tap down, under Why.
+- **One answer, always when to go.** The top of the page says "Go tonight" or "Tonight looks promising",
+  why, and one time: sunset, and when to be there. When tonight is a washout it names the next good evening
+  instead ("Go Tuesday", "Wednesday looks promising"); quiet evenings are said kindly, never "Not tonight".
+  The score and every input are one tap down, under Why.
 - **One place, one tap.** Under the answer is the place to watch from (your own nearest spot, or the top
   easy-to-reach one) and "Plan this evening". The plan is kept from the first tap and shared in one more.
-- **Getting home.** Every plan says when to start back so the walk is done before dark, offers "Text a
-  friend where I'll be" and "I'm home", and never claims a place is lit or safe.
+- **Getting home.** Every plan's timeline ends with when to head back so the walk is done before dark,
+  with "Text a friend" and "I'm home" beside it.
 - **Three places to be**: Today (a page for each location, swiped between), Plans and Places. A day, a
   place and Settings open as sheets over the page, and Back always goes one step back.
 - **Places you can check**: landmarks, adventurous places, dining with a view and your own spots, from

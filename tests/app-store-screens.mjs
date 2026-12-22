@@ -151,15 +151,15 @@ const settle = (page, ms = 1200) => page.waitForTimeout(ms);
 /* ---------------- the stories, in order ---------------- */
 // One idea each. Every headline is two lines (lines: 2), so the phone sits where every family app's does; the template then needs each sub-line to fit on one line.
 const STORIES = [
-  { slug: 'tonight', head: 'Is tonight\nworth it?', sub: 'Go, Maybe or Not, why, and when to be there.',
+  { slug: 'tonight', head: 'Is tonight\nworth it?', sub: 'When to go, why, and when to be there.',
     // As it opens, then down the least that ends the list at a row's end above the tab bar.
     async shoot(page) { await settle(page); await scrollTo(page, CUR.trim(), CUR + '.hero', 'here'); await settle(page); } },
   { slug: 'plan', head: 'Plan the evening,\nstart to finish.', sub: 'When to leave, and when to head back by dark.',
     async shoot(page) {
       await page.click(CUR + '.pick [data-act="plan-new"]');
-      await page.waitForSelector('#spotName');
+      await page.waitForSelector('.planhero');
       await settle(page);
-      await scrollTo(page, '.screen', '.screen .two .card', 80);   // the evening's times, from Leave by to Start back by
+      await scrollTo(page, '.screen', '.screen .two .card', 80);   // the evening's times, from Leave to Head back
       await settle(page);
     } },
   { slug: 'share', head: 'Sunsets are better\nwith a friend.', sub: 'Share it in a tap, or put it in your calendar.',
@@ -167,7 +167,7 @@ const STORIES = [
       await page.click(CUR + '.pick [data-act="plan-new"]');
       await page.waitForSelector('[data-act="share-go"]');
       await settle(page, 600);
-      // The plan as it opens: Share, Add to calendar and Directions sit right under its name.
+      // The plan as it opens: Directions, Share and Calendar sit right under its name.
       await scrollTo(page, '.screen', '.screen', 'here');
       await settle(page);
     } },

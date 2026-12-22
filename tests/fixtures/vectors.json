@@ -67,7 +67,7 @@
    "gate": 0.57,
    "stars": 1.4,
    "verdict": "skip",
-   "class": "Muted"
+   "class": "Gentle"
   },
   {
    "name": "Vivid sky, wind 9 m/s",
@@ -145,7 +145,7 @@
    "gate": 0.01,
    "stars": 0.0,
    "verdict": "skip",
-   "class": "Muted"
+   "class": "Gentle"
   },
   {
    "name": "95% high cloud, clear strip to the west",
@@ -178,7 +178,7 @@
    "gate": 0.8,
    "stars": 2.0,
    "verdict": "skip",
-   "class": "Muted"
+   "class": "Gentle"
   }
  ]
 }
