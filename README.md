@@ -13,9 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.12.0.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.0.
 
-New in 0.12.1: a simpler Plan screen. Once the place is chosen, the times come first, then what to bring and getting home; the form shows only be there by, the walk and a note, with travel, home-by, kind of place and coordinates folded away. A phone on its side shows the plan in two columns, and Plans says when to leave.
+New in 0.13.0: Today always says when to go. When tonight is a washout the top names the next good evening ("Go Tuesday", "Wednesday looks promising"), the words are positive throughout, and every screen is simpler: no section labels, the week as pictures, one timeline on a plan, and one card style everywhere.
 
 New in 0.12.0: a new top for Today. The score is the sun's path from one horizon to the other, with the sun where
 the evening scores, and on opening the sky unfolds from the top, the sun climbs its arc as the score counts up,
