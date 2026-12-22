@@ -1052,3 +1052,80 @@ button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webki
 .lrow .tag { align-self: center; white-space: nowrap; }
 .lrow .chev svg { display: block; width: 18px; height: 18px; color: var(--t70); }
 .lrow-wrap .chip-x { z-index: 1; }
+
+/* 0.13.2: How was it? Five equal buttons that never overflow: a number and one short word, sized to fit. */
+#howWasIt .ask { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.rate { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; flex-wrap: nowrap; }
+.rate button { min-width: 0; padding: 8px 2px; overflow: hidden; }
+.rate button small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 0.13.2: the top of a plan says what it is: "My sunset plan", the place, and the date, tappable, with no box. */
+.planhero { padding: 4px 0 12px; }
+.planhero .kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; font-weight: 600; color: #FFD08A; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.planhero .kicker svg { width: 22px; height: 22px; }
+.planhero h2 { font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
+.planhero .when { margin-top: 4px; }
+.planhero .dateline { min-height: 40px; padding: 0 6px; background: none; box-shadow: none; }
+.planhero .dateline .datetext { display: inline-flex; align-items: center; gap: 4px; font-size: 17px; font-weight: 500; color: var(--t85); text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.planhero .dateline .caret svg { display: block; width: 16px; height: 16px; transform: rotate(90deg); opacity: .8; }
+/* The time to get there, editable on the Leave step. */
+.timeline .lead { display: inline-flex; align-items: center; gap: 6px; }
+.timeline .lead input { width: 3.6em; min-height: 32px; padding: 0 8px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font: inherit; font-weight: 600; text-align: center; -moz-appearance: textfield; }
+.timeline .lead input::-webkit-inner-spin-button, .timeline .lead input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* 0.13.2: the plan, made to be looked at. A headline leave time, three action tiles, a timeline of icons. */
+.planhero .dateline .pen { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255,255,255,.14); color: #FFE3B5; font-size: 13px; font-weight: 600; }
+.planhero .dateline .pen svg { width: 14px; height: 14px; }
+.leavehead { text-align: center; margin: 2px 0 14px; text-shadow: 0 1px 10px rgba(0,0,0,.35); }
+.leavehead p { margin: 0; }
+.leavehead .lh-k { font-size: 14px; font-weight: 600; color: var(--t85); }
+.leavehead .lh-t { font-size: 52px; font-weight: 300; line-height: 1.05; letter-spacing: -.03em; color: #fff; }
+.leavehead .lh-s { margin-top: 4px; font-size: 15px; color: var(--t85); }
+.planacts .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.planacts .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 10px 4px; border: 0; border-radius: var(--radius); background: var(--card); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; transition: transform .12s ease; }
+.planacts .tile:active { transform: scale(.97); }
+.planacts .tile .ti { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.1); }
+.planacts .tile .ti svg { width: 20px; height: 20px; margin: 0; }
+.planacts .tile.go { background: linear-gradient(160deg, #FFC978, #F2994A); color: #2A1608; }
+.planacts .tile.go .ti { background: rgba(255,255,255,.35); }
+/* The timeline: an icon in a soft circle for each step, joined by a thin line; the sunset glows. */
+.evening .timeline { margin-top: 6px; }
+.evening .tl { grid-template-columns: 76px 34px 1fr; gap: 0 12px; min-height: 56px; }
+.evening .tl .t { padding-top: 7px; font-size: 16px; }
+.evening .tl .dot::after { display: none; }
+.evening .tl .dot::before { left: 16px; top: 34px; bottom: -2px; }
+.evening .tl:last-child .dot::before { display: none; }
+.evening .tl .dot svg { position: relative; display: block; width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: rgba(255,255,255,.1); color: #fff; }
+.evening .tl.sun .dot svg { background: linear-gradient(160deg, #FFD08A, #F08A4B); color: #2A1608; box-shadow: 0 0 18px rgba(255,180,90,.55); }
+.evening .tl.glow .dot svg { color: #FFC9A8; }
+.evening .tl.back .dot svg { color: #C9C6FF; }
+.evening .tl .what { padding-top: 6px; }
+.evening .tl .what b { font-size: 16px; }
+.evening .home { margin-top: 8px; }
+.evening .home .btn { border-radius: 999px; background: rgba(255,255,255,.08); }
+.edit > summary { gap: 6px; }
+.edit > summary svg { width: 16px; height: 16px; }
+.place .map { border-radius: 16px; overflow: hidden; }
+.timeline .lead { display: flex; margin-top: 6px; }
+.timeline .what > span { display: block; }
+/* Today: the evening's steps under the week, the same timeline as a plan. */
+.todayev .timeline { margin-top: 0; }
+.todayev .tl:last-child .what { padding-bottom: 0; }
+/* What the score is about, above the sun's arc. */
+.hero .kick { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 16px; font-weight: 600; color: #FFE3B5; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.hero .kick svg { width: 22px; height: 22px; }
+/* The family header: the app's icon and name on the left, share and settings on the right; the place below. */
+.htop { display: flex; align-items: center; gap: 10px; }
+.htop .sp { flex: 1; }
+.htop .brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.htop .brand .mark { width: 28px; height: 28px; border-radius: 7px; box-shadow: 0 1px 6px rgba(0,0,0,.3); }
+.htop .brand b { font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+.hero .hplace { margin-top: 14px; }
+.hero .hplace h2 { font-size: 22px; }
+/* The family footer. */
+.pagefoot .madeby { margin: 8px 0 0; }
+.pagefoot .madeby a { display: inline-block; padding: 6px 14px; border-radius: 999px; background: rgba(12,8,20,.6); color: var(--t85); font-size: 13px; text-decoration: none; }
+/* The gold Directions tile: one solid colour, so its dark label always reads. */
+.planacts .tile.go { background: #F7B865; }
+/* A soft shade behind the week (no border, no label), so the day names read over the brightest sky. */
+.daily { padding: 4px 6px; border-radius: var(--radius); background: rgba(12,8,20,.42); }
