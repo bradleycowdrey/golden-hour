@@ -281,7 +281,7 @@ const server = http.createServer((req, res) => {
     const pickT = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, OSM[0].lon), OSM[0].lat, OSM[0].lon);   // the place on top: its own times, as its plan shows
     check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(pickT.sunset)} · be there by ${fmt(pickT.bestStart - 20 * MIN)}`, 'one time: sunset, and be there by 20 minutes before the best light');
     check(/^Leave by \d+:\d\d pm$/.test(norm(await text(page, CUR + '.pick .leave')).trim()), 'the place on top says when to leave, and nothing more');
-    check(/Parking and toilets nearby/.test(await text(page, CUR + '.pick .srow')) && await page.locator(CUR + '.pick .btn').count() === 1, 'with parking and toilets on its row, and one button');
+    check(/Parking nearby/.test(await text(page, CUR + '.pick .srow')) && !/oilet/.test(await text(page, CUR + '.pick')) && await page.locator(CUR + '.pick .btn').count() === 1, 'with parking on its row, and one button');
     check(norm(await text(page, CUR + '.daily')).trim().split(/\s+/).every((w) => /^(Today|Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/.test(w)), 'the week is the days and their pictures: no numbers, words or buttons');
     check(await page.locator(CUR + '.daily .eyebrow, .page[aria-current="true"] .moreplaces, .page[aria-current="true"] .eyebrow').count() === 0, 'no section labels on Today');
     check(/Outlook|Forecast|typical|°/.test(await text(page, CUR + '.hero')) === false, 'no “Outlook”, “Forecast”, “(typical)” or compass degrees on the answer');
@@ -477,7 +477,7 @@ const server = http.createServer((req, res) => {
     await page.click(CUR + '.pick .srow');
     await page.waitForSelector('#sheet .spothero');
     const know = await text(page, '#sheet');
-    check(/Parking and toilets nearby\./.test(know) && /Bring a light for the walk back/.test(know) && /Photos and reviews on Google Maps/.test(know), 'a place opens as a sheet: parking and toilets when the map lists them, “Bring a light for the walk back”, and Google Maps for photos');
+    check(/Parking nearby\./.test(know) && !/oilet/i.test(know) && /Bring a light for the walk back/.test(know) && /Photos and reviews on Google Maps/.test(know), 'a place opens as a sheet: parking when the map lists it, “Bring a light for the walk back”, and Google Maps for photos');
     check(await page.locator('#bar').count() === 1 && (await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'over the page, which stays where it was');
     await layout(page, 'place sheet (phone)');
     await shot(page, 'phone-place');
@@ -489,13 +489,11 @@ const server = http.createServer((req, res) => {
     check(await page.locator('#sheetback').isHidden(), 'Back from that plan returns to Today');
     await page.click(CUR + '[data-act="spots-all"]');
     await page.waitForSelector('.chips');
-    check(await page.locator('.spotcard.a-easy .srow').count() >= 3 && /not checked/.test(await text(page, '.spotcard.a-dining .catsub')), 'all places, with dining marked “From open map data, not checked”');
+    check(await page.locator('.spotcard.a-easy .srow').count() >= 3 && /Restaurants and bars with a view/.test(await text(page, '.spotcard.a-dining .catsub')) && !/not checked|oilet|High effort|Medium effort/i.test(await text(page, ".screen")), 'all places: no “not checked”, toilets or “effort”');
     await layout(page, 'all places (phone)'); await contrast(page, 'all places');
     await shot(page, 'phone-places');
-    await page.click('.chip[data-k="parking"]'); await page.click('.chip[data-k="toilets"]');
-    const fit = (await page.locator('.spotgrid .srow .n').allInnerTexts()).map((t) => t.trim());
-    check(fit.length === 1 && fit[0] === 'Inspiration Point' && /Parking and toilets nearby/.test(await text(page, '.spotgrid .srow')), 'Parking and Toilets on: only the place the map confirms, in two taps');
-    await page.click('.chip[data-k="toilets"]');
+    check((await page.locator('.chip').allInnerTexts()).map((t) => t.trim()).join('|') === 'Parking|Short walk', 'two filters: Parking and Short walk');
+    await page.click('.chip[data-k="parking"]');
     const park = (await page.locator('.spotgrid .srow .n').allInnerTexts()).map((t) => t.trim());
     check(park.length === 2 && park.includes('Sunset Park') && !park.includes('Linger'), 'Parking alone adds the park with parking; private parking does not count');
     await page.click('.chip[data-k="parking"]'); await page.click('.chip[data-k="walk"]');
@@ -505,7 +503,7 @@ const server = http.createServer((req, res) => {
     await page.locator('.spotcard.a-dining .srow', { hasText: 'Linger' }).click();
     await page.waitForSelector('#sheet .spothero');
     const btns = (await page.locator('#sheet a.btn').allInnerTexts()).map((t) => t.trim());
-    check(btns.includes('Call') && !btns.some((b) => /book/i.test(b)) && /Opening hours not listed/.test(await text(page, '#sheet')), 'dining: the phone button says Call, and missing hours are said');
+    check(btns.includes('Call') && !btns.some((b) => /book/i.test(b)) && /Check opening hours before you go/.test(await text(page, '#sheet')), 'dining: the phone button says Call, and to check the hours');
     await page.keyboard.press('Escape');
     await context.close();
   }
@@ -516,8 +514,8 @@ const server = http.createServer((req, res) => {
     await addPlace(page, 'Denv');
     await waitPlaces(page);
     await page.click(CUR + '[data-act="spots-all"]');
-    await page.click('.chip[data-k="parking"]'); await page.click('.chip[data-k="toilets"]');
-    check(/None listed with parking and toilets here\./.test(await text(page, '.pstate')) && await page.locator('.spotgrid .srow').count() >= 5, 'no place with parking and toilets: “None listed with parking and toilets here”, then the nearest places');
+    await page.click('.chip[data-k="parking"]');
+    check(/^The nearest places/.test((await text(page, '.pstate')).trim()) && await page.locator('.spotgrid .srow').count() >= 5, 'no place with parking listed: the nearest places, said kindly');
     await shot(page, 'phone-places-none');
     reset();
     await context.close();
@@ -551,7 +549,7 @@ const server = http.createServer((req, res) => {
     await page.click(CUR + '[data-act="settings"]');
     await page.click('#sheet [data-act="settings-page"][data-page="status"]');
     const status = await text(page, '#sheet .status');
-    check(/Forecast: failed/.test(status) && /Places: \d+ found/.test(status) && /Parking and toilets: \d+ found/.test(status), 'Settings, Status lists what the app asked for and what failed');
+    check(/Forecast: failed/.test(status) && /Places: \d+ found/.test(status) && /Parking: \d+ found/.test(status), 'Settings, Status lists what the app asked for and what failed');
     await layout(page, 'status (phone)');
     await shot(page, 'phone-status');
     reset();
@@ -604,7 +602,7 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => window.__gh.DATA[window.__gh.S.current].near === 'error', null, { timeout: 15000 });
     await page.click(CUR + '[data-act="spots-all"]');
     await page.click('.chip[data-k="parking"]');
-    check(/Couldn’t check for parking and toilets/.test(await text(page, '.screen')), 'parking and toilets lookup down: says it couldn’t check');
+    check(/Parking details are on their way/.test(await text(page, '.screen')), 'parking lookup down: says the details are on their way, with Try again');
     net.near = 'ok';
     await page.click('[data-act="near-retry"]');
     await page.waitForFunction(() => document.querySelectorAll('.spotgrid .srow').length === 2, null, { timeout: 15000 });
