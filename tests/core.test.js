@@ -40,7 +40,7 @@ test('sun visible and colour at their thresholds', () => {
   near(p({ high: 4 }).c, 0.1, 1e-9, 'a cloudless sky has nothing to catch the colour');
   near(p({ high: 17.5 }).c, 0.55, 1e-9);
   near(p({ high: 50, aod: 0.6 }).c, 0.76, 1e-9, 'haze washes the colour out');
-  assert.deepEqual([1, 0.85, 0.7, 0.5, 0.3, 0.1].map(G.colourClass), ['Brilliant', 'Brilliant', 'Rich', 'Warm', 'Soft', 'Muted']);
+  assert.deepEqual([1, 0.85, 0.7, 0.5, 0.3, 0.1].map(G.colourClass), ['Brilliant', 'Brilliant', 'Rich', 'Warm', 'Soft', 'Gentle']);
   near(p({ mid: 30 }).c, 1, 1e-9);
   near(p({ mid: 70 }).c, 1, 1e-9);
   near(p({ high: 100 }, { 0: { low: 50 } }).c, 0.2 * (0.4 + 0.6 * 0.5), 1e-9, 'a solid deck with no strip');
@@ -110,7 +110,7 @@ test('tiers, ranges and verdict qualifiers', () => {
   assert.deepEqual([0, 1, 2, 3, 5, 6].map(G.tierOf), ['tonight', 'forecast', 'forecast', 'outlook', 'outlook', 'none']);
   const x = make({ mid: 20 });                                 // 3.7
   const t = G.rate(x, { day: 0, normal: 18 });
-  assert.deepEqual([t.range, t.lo, t.hi, t.qualifier], [0.5, 3.2, 4.2, 'could slip to Maybe']);
+  assert.deepEqual([t.range, t.lo, t.hi, t.qualifier], [0.5, 3.2, 4.2, 'may ease to Maybe']);
   const f = G.rate(x, { day: 2, normal: 18 });
   assert.deepEqual([f.range, f.lo, f.hi], [0.8, 2.9, 4.5]);
   const o = G.rate(x, { day: 4, normal: 18 });
@@ -125,29 +125,29 @@ test('tiers, ranges and verdict qualifiers', () => {
 
 test('reason sentences and warnings', () => {
   const r = (set, up, o) => G.rate(make(set, up), { normal: 18, ...(o || {}) });
-  assert.equal(r({ codes: [95, 3] }).reason, 'Thunderstorms nearby: one to skip.');
-  assert.equal(r({ codes: [63, 63], precipitation: 1 }).reason, 'Rain will likely hide it.');
-  assert.equal(r({ codes: [73, 73], precipitation: 1 }).reason, 'Snow will likely hide it.');
-  assert.equal(r({ codes: [48, 48] }).reason, 'Fog will likely hide it.');
-  assert.equal(r({ low: 95 }, { 0: { low: 95 }, 1: { low: 95 } }).reason, 'Low cloud will likely block it.');
-  assert.equal(r({ pm25: 60, aod: 0.7, high: 50 }).reason, 'Smoky: a red sun, muted sky.');
-  assert.equal(r({ high: 50 }, { 0: { low: 80 } }).reason, 'Cloud to the west will likely hide the sun.');
+  assert.equal(r({ codes: [95, 3] }).reason, 'Storms about: save it for a calmer evening.');
+  assert.equal(r({ codes: [63, 63], precipitation: 1 }).reason, 'Rain about: save it for a clearer evening.');
+  assert.equal(r({ codes: [73, 73], precipitation: 1 }).reason, 'Snow about: save it for a clearer evening.');
+  assert.equal(r({ codes: [48, 48] }).reason, 'Fog about: save it for a clearer evening.');
+  assert.equal(r({ low: 95 }, { 0: { low: 95 }, 1: { low: 95 } }).reason, 'Thick low cloud: save it for a clearer evening.');
+  assert.equal(r({ pm25: 60, aod: 0.7, high: 50 }).reason, 'Smoky: a deep red sun.');
+  assert.equal(r({ high: 50 }, { 0: { low: 80 } }).reason, 'Cloud to the west may cover the sun.');
   assert.equal(r({ high: 50 }).reason, 'High cloud should catch the colour; clear to the west.');
-  assert.equal(r({}).reason, 'Clear sky: no cloud to catch the colour.');
-  assert.equal(r({ low: 45, mid: 20 }).reason, 'Low cloud may block some of it.');
-  assert.equal(r({ high: 95 }, { 3: { low: 60 } }).reason, 'A thick cloud layer may mute it.');
+  assert.equal(r({}).reason, 'Clear sky: a clean, golden sunset.');
+  assert.equal(r({ low: 45, mid: 20 }).reason, 'Some low cloud: colour in the gaps.');
+  assert.equal(r({ high: 95 }, { 3: { low: 60 } }).reason, 'Thick cloud: soft, gentle light.');
   assert.equal(r({ mid: 15 }).reason, 'Some cloud to catch a little colour.');
-  assert.equal(r({ mid: 15, aod: 0.5 }).reason, 'Some cloud to catch a little colour; hazy.');
+  assert.equal(r({ mid: 15, aod: 0.5 }).reason, 'Some cloud to catch a little colour; soft, hazy light.');
   assert.equal(r({ mid: 15, wind: 8 }, null, { imperialFirst: true }).reason, 'Some cloud to catch a little colour; breezy: 18 mph · 29 km/h.');
-  assert.equal(r({ mid: 15, apparent: 8 }).reason, 'Some cloud to catch a little colour; cold for the time of year.');
-  assert.equal(r({ mid: 15, apparent: 27 }).reason, 'Some cloud to catch a little colour; hot for the time of year.');
-  assert.equal(r({ mid: 15, rainChance: 70 }).reason, 'Some cloud to catch a little colour; showers possible.');
+  assert.equal(r({ mid: 15, apparent: 8 }).reason, 'Some cloud to catch a little colour; bring a warm layer.');
+  assert.equal(r({ mid: 15, apparent: 27 }).reason, 'Some cloud to catch a little colour; a warm evening.');
+  assert.equal(r({ mid: 15, rainChance: 70 }).reason, 'Some cloud to catch a little colour; bring a jacket.');
   for (const wind of [8, 30, 60]) for (const up of [null, { 0: { low: 45 } }]) {
     const s = r({ high: 50, wind }, up, { imperialFirst: true }).reason;
     assert.ok(s.length <= 90, `over 90 characters: ${s}`);
   }
-  assert.equal(r({ high: 50 }, { 0: { low: 45 } }).reason, 'Colour likely overhead, though the sun may slip behind cloud.');
-  assert.equal(r({ codes: [63, 63], precipitation: 1, wind: 9 }).reason, 'Rain will likely hide it.', 'capped rows take no modifier');
+  assert.equal(r({ high: 50 }, { 0: { low: 45 } }).reason, 'Colour likely overhead.');
+  assert.equal(r({ codes: [63, 63], precipitation: 1, wind: 9 }).reason, 'Rain about: save it for a clearer evening.', 'capped rows take no modifier');
   assert.deepEqual(r({ codes: [96, 3] }).warnings.map((w) => w.id), ['thunder']);
   assert.deepEqual(r({ aqi: 160 }).warnings.map((w) => w.id), ['air']);
   assert.deepEqual(r({ aqi: 150 }).warnings, []);

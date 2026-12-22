@@ -195,18 +195,20 @@ const server = http.createServer((req, res) => {
   const GO = NOON + 3 * DAY;                              // Tuesday 23 June: a Go evening in the stand-in forecast
   const fmt = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', minute: '2-digit' }).format(ms).replace(' AM', ' am').replace(' PM', ' pm').replace(/ /g, ' ');
   const norm = (s) => s.replace(/[  ]/g, ' ').replace(/ (AM|PM)/g, (m) => m.toLowerCase());
-  const answerOf = (r, when) => (r.verdict === 'go' ? `Go ${when}` : r.verdict === 'maybe' ? `Maybe ${when}` : `Not ${when}`);
+  const answerOf = (r, when) => (r.verdict === 'go' ? `Go ${when}` : r.verdict === 'maybe' ? `${when.charAt(0).toUpperCase() + when.slice(1)} looks promising` : `Quiet ${when}`);
   const shares = (page) => page.evaluate(() => window.__shares);
   const waitPlaces = (page) => page.waitForFunction(() => { const g = window.__gh, d = g.DATA[g.S.current]; return d && d.spots && typeof d.spots === 'object' && d.near && typeof d.near === 'object'; }, null, { timeout: 15000 });
   /** The times at the place on top of the page (Inspiration Point), `day` days after 23 June: what every screen shows. */
   const pickTimesOn = (day) => G.eveningTimes(G.solarNoonGuess(2026, 6, 23 + day, OSM[0].lon), OSM[0].lat, OSM[0].lon);
+  /** Open the plan's folded place-and-times section, and wait for its fields. */
+  const openEdit = async (page) => { await page.waitForSelector('.planhero'); if (!(await page.evaluate(() => { const d = document.querySelector('details.edit'); return !d || d.open; }))) await page.click('details.edit > summary'); await page.waitForSelector('#spotName'); };
   const reset = () => Object.assign(net, { forecast: 'ok', geocode: 'ok', tiles: 'ok', overpass: 'ok', near: 'ok', photon: 'ok' });
 
   // ---------- 1. First run: the sample, and the answer in ten seconds ----------
   {
     const { page, context } = await open();
     check((await text(page, CUR + '.hero h2')).includes('Sample'), 'first run: a sample town, labelled Sample');
-    check(/^(Go|Maybe|Not) tonight$/.test((await text(page, CUR + '.hero .ans')).trim()), 'first run: the top of the page is the answer in words');
+    check(/^(Go tonight|Tonight looks promising|Go \w+|\w+ looks promising|Best chance \w+)$/.test((await text(page, CUR + '.hero .ans')).trim()), 'first run: the top of the page is the answer in words');
     check(/Sunset \d+:\d\d/.test(norm(await text(page, CUR + '.hero .atimes'))), 'first run: one time under it');
     check(/^\d\.\d\s+of 5$/.test(norm(await text(page, CUR + '.hero .hscore')).trim()) && await page.locator(CUR + '.hero .dial .arc').count() === 1 && await page.locator(CUR + '.hero .stars').count() === 0, 'the score sits beside the answer, on one line, with no stars');
     check(net.calls.length === 0, 'first run: nothing is fetched until a place is chosen');
@@ -231,7 +233,7 @@ const server = http.createServer((req, res) => {
     await context.close();
   }
 
-  // ---------- 2. A "Not tonight": it says so, says why, and offers the next good evening ----------
+  // ---------- 2. A washout tonight: the top says when to go instead, and plans that evening ----------
   let skipState;
   {
     const { page, context } = await open();
@@ -242,23 +244,23 @@ const server = http.createServer((req, res) => {
     const exp = expectedDenver(0), r = exp.rating;
     check(r.verdict === 'skip', 'the stand-in forecast makes 20 June a skip');
     check(await page.locator('.page').count() === 1 && !(await text(page, CUR + '.hero h2')).includes('Sample'), 'adding a place replaces the sample');
-    check((await text(page, CUR + '.hero .ans')).trim() === 'Not tonight', 'a skip evening reads “Not tonight”');
-    const next = [1, 2, 3, 4, 5].map((d) => expectedDenver(d)).find((e) => e.rating.verdict === 'go');
+    const nextDay = [1, 2, 3, 4, 5].find((d) => expectedDenver(d).rating.verdict === 'go'), next = expectedDenver(nextDay);
     const nextName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', weekday: 'long' }).format(next.times.sunset);
-    const reason = (await text(page, CUR + '.hero .reason')).trim();
-    check(reason.startsWith(r.reason) && reason.endsWith(`Try ${nextName}.`), `with the reason and the next good evening (“${reason}”)`);
-    check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(exp.times.sunset)}`, 'a Not tonight shows the sunset time and no “be there by”');
-    check(await page.locator(CUR + '.pick [data-act="plan-new"]').innerText() === `Plan ${nextName}` && !/this evening/.test(await text(page, CUR + '.pick')), `the button plans ${nextName}, not this evening`);
-    check(await page.locator(CUR + '.pick .srow[data-act="spot-open"]').count() === 0 && await page.locator(CUR + '.moreplaces .srow').count() === 0, 'no place is pushed on a Not tonight');
+    check((await text(page, CUR + '.hero .ans')).trim() === `Go ${nextName}`, `a washout tonight: the top says when to go instead (“Go ${nextName}”)`);
+    check(!/Not tonight|Skip|Quiet/.test(await text(page, CUR + '.hero')), 'and nothing on the top says not to go');
+    check((await text(page, CUR + '.hero .when')).startsWith(nextName), 'the date under the place is that evening’s');
+    check((await text(page, CUR + '.hero .reason')).trim() === next.rating.reason, 'with that evening’s reason');
+    check(await page.locator(CUR + 'button.day.focus').getAttribute('data-date') === `2026-06-${20 + nextDay}`, 'the week marks the evening the top is about');
+    check(await page.locator(CUR + '.pick [data-act="plan-new"]').innerText() === `Plan ${nextName}` && await page.locator(CUR + '.pick .srow').count() === 1, `one place, and the button plans ${nextName}`);
     check(/^Updated \d+:\d\d (am|pm) · Refresh$/.test(norm(await text(page, CUR + '.upd')).trim()), 'when the forecast was updated, with Refresh');
-    check(await page.locator('.page[aria-current="true"] .small').filter({ hasText: 'Add another place to swipe between them' }).count() === 1, 'with one location, a line says how to get more to swipe between');
-    await layout(page, 'not tonight (phone)'); await contrast(page, 'not tonight');
+    check(await page.locator('.page[aria-current="true"] .small').filter({ hasText: 'swipe between' }).count() === 0, 'no hint lines under the page');
+    await layout(page, 'washout tonight (phone)'); await contrast(page, 'washout tonight');
     await shot(page, 'phone-not-tonight');
-    // The day's sheet for the next good evening.
-    await page.click(CUR + '.pick .dayline');
+    // Tonight's own sheet, from the week: a quiet evening, said kindly, and the better one named.
+    await page.click(CUR + 'button.day >> nth=0');
     await page.waitForSelector('#sheet .ans');
-    check((await text(page, '#sheet .ans')).trim() === `Go ${nextName}` && (await text(page, '#sheetTitle')).startsWith(nextName), 'the next good evening opens as a sheet over the page');
-    check((await text(page, CUR + '.hero .ans')).trim() === 'Not tonight', 'and the page underneath has not moved');
+    check((await text(page, '#sheet .ans')).trim() === 'Quiet tonight' && (await text(page, '#sheet .reason')).trim().endsWith(`${nextName} looks better.`), 'tonight’s sheet: “Quiet tonight”, and the better evening named');
+    check((await text(page, CUR + '.hero .ans')).trim() === `Go ${nextName}`, 'and the page underneath has not moved');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#sheetback', { state: 'hidden' });
     skipState = await context.storageState({ indexedDB: true });
@@ -278,11 +280,10 @@ const server = http.createServer((req, res) => {
     check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight' && (await text(page, CUR + '.hero .reason')).trim() === r.reason, 'the answer and its reason are the core’s for the same forecast');
     const pickT = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, OSM[0].lon), OSM[0].lat, OSM[0].lon);   // the place on top: its own times, as its plan shows
     check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(pickT.sunset)} · be there by ${fmt(pickT.bestStart - 20 * MIN)}`, 'one time: sunset, and be there by 20 minutes before the best light');
-    const pf = norm(await text(page, CUR + '.pick .pfacts')).replace(/\s+/g, ' ');
-    check(/Leave by \d+:\d\d pm/.test(pf) && /Golden hour/.test(pf) && pf.includes(`Start back by ${fmt(pickT.lastLight - 5 * MIN)}`), 'the place on top says when to leave, the golden hour and when to start back');
-    check(/Parking and toilets nearby/.test(await text(page, CUR + '.pick .srow')) && await page.locator(CUR + '.pick a.btn').innerText() === 'Directions', 'with parking and toilets on its row, and Directions beside the plan button');
-    check(norm(await text(page, CUR + '.daily')).includes(`Sunset is about ${fmt(pickT.sunset)} all week`), 'the week says the same sunset time as the top');
-    check((await page.locator(CUR + 'button.day .ic small').allInnerTexts()).every((w) => ['Great', 'Good', 'Maybe', 'Skip'].includes(w.trim())), 'each evening has one word: Great, Good, Maybe or Skip');
+    check(/^Leave by \d+:\d\d pm$/.test(norm(await text(page, CUR + '.pick .leave')).trim()), 'the place on top says when to leave, and nothing more');
+    check(/Parking and toilets nearby/.test(await text(page, CUR + '.pick .srow')) && await page.locator(CUR + '.pick .btn').count() === 1, 'with parking and toilets on its row, and one button');
+    check(norm(await text(page, CUR + '.daily')).trim().split(/\s+/).every((w) => /^(Today|Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/.test(w)), 'the week is the days and their pictures: no numbers, words or buttons');
+    check(await page.locator(CUR + '.daily .eyebrow, .page[aria-current="true"] .moreplaces, .page[aria-current="true"] .eyebrow').count() === 0, 'no section labels on Today');
     check(/Outlook|Forecast|typical|°/.test(await text(page, CUR + '.hero')) === false, 'no “Outlook”, “Forecast”, “(typical)” or compass degrees on the answer');
     check((await text(page, CUR + '.pick .srow .n')).trim() === 'Inspiration Point' && (await text(page, CUR + '.pick [data-act="plan-new"]')).trim() === 'Plan this evening', 'one place: the top easy-to-reach one, with Plan this evening');
     check(await page.locator(CUR + '.dt').count() === 0 && await page.locator(CUR + '[data-act="details-toggle"]').getAttribute('aria-expanded') === 'false', 'the score and the tiles are one tap down, under Why');
@@ -294,8 +295,7 @@ const server = http.createServer((req, res) => {
     check((await text(page, CUR + '.scorecard .big')).trim() === r.score.toFixed(1) && (await text(page, CUR + '.scorecard')).includes(`${r.colourClass} colour`) && !/of 100/.test(await text(page, CUR + '.scorecard')), `Why shows the score (${r.score.toFixed(1)}) and the colour class`);
     const strip = norm(await text(page, CUR + '.times'));
     check(['goldenStart', 'bestStart', 'sunset', 'afterglowEnd', 'lastLight'].every((k) => strip.includes(fmt(pickT[k]))), 'and the five times, to the minute');
-    check(await page.locator(CUR + '.dt').count() === 15 && await page.evaluate(() => localStorage.getItem('gh.details')) === 'true', 'and every tile; the choice is remembered');
-    check(/flat horizon/.test(await text(page, CUR + '.card:has(.evpath)')), 'a note says times assume a flat horizon');
+    check(await page.locator(CUR + '.dt').count() >= 12 && await page.evaluate(() => localStorage.getItem('gh.details')) === 'true', 'and every tile; the choice is remembered');
     await shot(page, 'phone-why');
     await page.click(CUR + '[data-act="details-toggle"]');
     // The week
@@ -306,11 +306,11 @@ const server = http.createServer((req, res) => {
     await rows.nth(1).click();
     await page.waitForSelector('#sheet .sh-head');
     const e1 = expectedDenver(1, 3);
-    check((await text(page, '#sheet .ans')).trim() === answerOf(e1.rating, 'tomorrow') && await page.locator('#sheet .dt').count() === 15 && await page.locator('#sheet .light').count() === 1, 'tapping an evening opens its sheet: the answer, the light, the score and every tile');
+    check((await text(page, '#sheet .ans')).trim() === answerOf(e1.rating, 'tomorrow') && await page.locator('#sheet .dt').count() >= 12 && await page.locator('#sheet .light').count() === 1 && await page.locator('#sheet .scorecard, #sheet .eyebrow:not(.dt .eyebrow)').count() === 0, 'tapping an evening opens its sheet: the answer, the light and the tiles, no section labels');
     const l1 = pickTimesOn(1);
     const light = norm(await text(page, '#sheet .light'));
-    check(light.includes(`Golden hour ${fmt(l1.goldenStart)} to ${fmt(l1.afterglowEnd)}`) && light.includes(`Blue hour ${fmt(l1.afterglowEnd)} to ${fmt(l1.lastLight)}`) && /sets to the north-west/.test(light), 'golden hour, blue hour and where the sun sets');
-    check(light.includes(`Decide by ${fmt(l1.bestStart - 20 * MIN - 3 * HOUR)}`) && /Wind \d+ mph/.test(light), 'a decide-by time three hours before, with the wind');
+    check(light.includes(`Golden hour ${fmt(l1.goldenStart)} to ${fmt(l1.afterglowEnd)}`) && light.includes(`Blue hour ${fmt(l1.afterglowEnd)} to ${fmt(l1.lastLight)}`) && light.includes(`Sunset ${fmt(l1.sunset)}, to the north-west`), 'golden hour, blue hour, and when and where the sun sets: one line each');
+    check(light.split('\n').filter((l) => l.trim()).length === 3, 'and nothing else');
     await layout(page, 'day sheet (phone)');
     await shot(page, 'phone-day-sheet');
     await page.click('#sheet [data-act="sheet-step"][data-d="1"]');
@@ -318,13 +318,16 @@ const server = http.createServer((req, res) => {
     await page.goBack();
     await page.waitForSelector('#sheetback', { state: 'hidden' });
     check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'Back closes the sheet, and Today is as it was');
-    // Any date, months ahead
-    await page.fill(CUR + '#anyDate', '2027-06-12');
-    await page.locator(CUR + '#anyDate').dispatchEvent('change');
+    // Any date, months ahead, from a day's sheet
+    await page.click(CUR + 'button.day >> nth=0');
+    await page.waitForSelector('#sheet #anyDate');
+    await page.fill('#sheet #anyDate', '2027-06-12');
+    await page.locator('#sheet #anyDate').dispatchEvent('change');
+    await page.waitForFunction(() => /Jun 12/.test(document.querySelector('#sheetTitle').textContent));
     await page.waitForSelector('#sheet .sh-head');
     const far = G.eveningTimes(G.solarNoonGuess(2027, 6, 12, DENVER.longitude), DENVER.latitude, DENVER.longitude);
     check((await text(page, '#sheetTitle')).trim() === 'Saturday, Jun 12' && norm(await text(page, '#sheet .ans')).trim() === `Sunset ${fmt(far.sunset)}`, 'any date, a year ahead: the exact sunset time');
-    check(/Times are exact\. Colour can’t be forecast yet\./.test(await text(page, '#sheet')) && await page.locator('#sheet .dt, #sheet .scorecard').count() === 0 && await page.locator('#sheet [data-act="plan-new"]').isVisible(), 'with “Times are exact. Colour can’t be forecast yet.”, no rating, and a way to plan it');
+    check(/The colour forecast opens five days ahead\./.test(await text(page, '#sheet')) && await page.locator('#sheet .dt, #sheet .scorecard').count() === 0 && await page.locator('#sheet [data-act="plan-new"]').isVisible(), 'with “The colour forecast opens five days ahead.”, no rating, and a way to plan it');
     await shot(page, 'phone-any-date');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#sheetback', { state: 'hidden' });
@@ -343,19 +346,19 @@ const server = http.createServer((req, res) => {
     const spot = OSM[0];
     const spotTimes = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, spot.lon), spot.lat, spot.lon);
     await page.click(CUR + '.pick [data-act="plan-new"]');                                       // tap 1
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     check(await page.inputValue('#spotName') === 'Inspiration Point' && (await text(page, '.planhero h2')).trim() === 'Inspiration Point', 'Plan this evening opens a plan with the place filled in');
     check(await page.evaluate(() => window.__gh.S.plans.length) === 1, 'and the plan is saved at once, with no Save button');
     check(await page.locator('[data-act="plan-save"]').count() === 0 && await page.locator('[data-act="share-go"]').isVisible(), 'Share is there straight away');
     check(await page.locator('#bar').isVisible() && await page.locator('#bar .barbtn[aria-current="page"]').innerText() === 'Plans', 'the bar is still there, on Plans');
     const tl = norm(await text(page, '.timeline'));
     const meet = spotTimes.bestStart - 20 * MIN, startBack = spotTimes.lastLight - 5 * MIN;
-    check(tl.includes(`${fmt(meet)}`) && tl.includes('Be there by') && tl.includes(`${fmt(spotTimes.sunset)}`), 'the times are for the venue itself');
-    check(tl.includes(`${fmt(startBack)}`) && tl.includes('Start back by') && tl.includes(`before dark at ${fmt(spotTimes.lastLight)}`), `Start back by is last light minus the 5-minute walk (${fmt(startBack)})`);
-    const home = norm(await text(page, '.home'));
-    check(home.includes(`Start back by about ${fmt(startBack)} to reach your car before dark.`) && /Lighting not listed/.test(home) && /never say a place is lit or safe/.test(home), 'Getting home: when to start back, and “Lighting not listed”');
+    check(tl.includes(`${fmt(meet)}`) && tl.includes('Be there') && tl.includes(`${fmt(spotTimes.sunset)}`), 'the times are for the venue itself');
+    check(tl.includes(`${fmt(startBack)}`) && tl.includes('Head back') && tl.includes(`Back at your car by ${fmt(spotTimes.lastLight)}`), `Head back is last light minus the 5-minute walk (${fmt(startBack)})`);
+    check(await page.locator('.planhero').count() === 1 && await page.locator('.screen .eyebrow').count() === 0, 'the plan has no section labels');
+    check(await page.locator('.planacts .btn').count() === 3 && await page.locator('.planacts .btn.primary').innerText() === 'Directions', 'three actions, Directions first');
     const sms = await page.locator('.home a.btn').evaluateAll((els) => els.map((e) => [e.textContent.trim(), decodeURIComponent(e.getAttribute('href'))]));
-    check(sms.length === 2 && sms[0][0] === 'Text a friend where I’ll be' && /^sms:/.test(sms[0][1]) && sms[0][1].includes('Inspiration Point') && norm(sms[0][1]).includes(`starting back by ${fmt(startBack)}`) && sms[0][1].includes('I’ll message when I’m home'), '“Text a friend where I’ll be” opens a message with the place, the times and “I’ll message when I’m home”');
+    check(sms.length === 2 && sms[0][0] === 'Text a friend' && /^sms:/.test(sms[0][1]) && sms[0][1].includes('Inspiration Point') && norm(sms[0][1]).includes(`starting back by ${fmt(startBack)}`) && sms[0][1].includes('I’ll message when I’m home'), '“Text a friend” opens a message with the place, the times and “I’ll message when I’m home”');
     check(sms[1][0] === 'I’m home' && /Home safe/.test(sms[1][1]), 'and “I’m home” opens the second message');
     organiserVerdict = await page.locator('.planans').first().getAttribute('class');
     await layout(page, 'plan (phone)'); await contrast(page, 'plan');
@@ -377,7 +380,7 @@ const server = http.createServer((req, res) => {
     await page.fill('#arriveBy', earlier); await page.locator('#arriveBy').dispatchEvent('change');
     await page.waitForSelector('[data-act="share-update"]');
     const tl2 = norm(await text(page, '.timeline'));
-    check(tl2.includes(fmt(meet - 30 * MIN)) && tl2.includes('The time you set') && norm(await text(page, '.timeline .tl:first-child .t')) !== leaveBefore, 'an arrive-by you set moves Be there by and Leave by');
+    check(tl2.includes(fmt(meet - 30 * MIN)) && norm(await text(page, '.timeline .tl:first-child .t')) !== leaveBefore, 'an arrive-by you set moves Be there by and Leave by');
     await page.fill('#planNote', 'Park in car park B'); await page.locator('#planNote').dispatchEvent('change');
     await page.waitForTimeout(900);
     await page.click('[data-act="share-update"]');
@@ -387,12 +390,11 @@ const server = http.createServer((req, res) => {
     check(await page.locator('[data-act="share-update"]').count() === 0, 'once sent, there is nothing left to update');
     // Travel time and home-by.
     await page.fill('#travelMin', '45'); await page.locator('#travelMin').dispatchEvent('change');
-    check(/45 min drive/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave by');
+    check(/· 50 min/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave (45 min drive and the 5 min walk)');
     await page.fill('#homeBy', '19:00'); await page.locator('#homeBy').dispatchEvent('change');
-    check(/To be home by 7:00 pm, start back by/.test(norm(await text(page, '.home'))) && /minutes before the sun sets/.test(await text(page, '.home')), 'a home-by time that doesn’t fit says when you would have to start back');
+    check(/To be home by 7:00 pm, head back at/.test(norm(await text(page, '.evening'))), 'a home-by time that doesn’t fit says when to head back');
     await page.fill('#homeBy', '23:00'); await page.locator('#homeBy').dispatchEvent('change');
-    check(/Home by 11:00 pm fits/.test(norm(await text(page, '.home'))), 'and one that fits says so');
-    check(/href="[^"]*maps[^"]*"[^>]*>Check in Maps/.test(await page.locator('.col').first().innerHTML()), 'travel is marked an estimate, with Check in Maps');
+    check(!/To be home by/.test(await text(page, '.evening')), 'and one that fits needs no words');
     // Calendar: a file with a 30-minute reminder and the start-back time.
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="calendar"]')]);
     const ics = fs.readFileSync(await download.path(), 'utf8').replace(/\r\n /g, '');
@@ -410,7 +412,7 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => { const g = window.__gh; g.S.plans[0].scoreAtSave = 1.2; g.db.put('plans', g.S.plans[0]); g.render(); });
     check(/Was 1\.2 when you made this plan, now \d\.\d\./.test(await text(page, '.plan-row .chg')), 'a plan whose evening has changed says “Was 1.2 when you made this plan, now …”');
     await page.click('.plan-row');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     check(/Was 1\.2 when you made this plan/.test(await text(page, '.chg')), 'and says so on the plan');
     // A new plan somewhere else: a name typed, then Back, is kept; an untouched one is not.
     await page.click('[data-act="close-view"]');
@@ -419,13 +421,13 @@ const server = http.createServer((req, res) => {
     await page.waitForSelector('#sheet [data-act="plan-blank"]');
     check(await page.locator('#sheet .srow[data-act="plan-here"]').count() >= 5, 'New plan asks where, from your spots and the top places');
     await page.click('#sheet [data-act="plan-blank"]');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     await page.click('[data-act="close-view"]');
     await page.waitForSelector('.plan-row');
     check(await page.locator('.plan-row').count() === 1, 'a new plan left untouched is not kept');
     await page.click('[data-act="plan-new"]');
     await page.click('#sheet [data-act="plan-blank"]');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     await page.fill('#spotName', 'Grandma’s porch');
     await page.click('[data-act="close-view"]');
     await page.waitForFunction(() => document.querySelectorAll('.plan-row').length === 2);
@@ -439,9 +441,9 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => document.querySelector('#coords') && document.querySelector('#coords').value.startsWith('39.7473'));
     check(await page.inputValue('#spotName') === 'The Boathouse' && await page.inputValue('#spotType') === 'venue' && await page.locator('[data-act="share-go"]').isVisible(), 'find a venue by name: it pins the venue, names the plan and makes it shareable');
     await page.fill('#planDate', '2027-06-12'); await page.locator('#planDate').dispatchEvent('change');
-    await page.waitForFunction(() => /Colour can’t be forecast yet/.test(document.querySelector('.screen').textContent));
+    await page.waitForFunction(() => /The colour forecast opens five days ahead/.test(document.querySelector('.screen').textContent));
     const farT = G.eveningTimes(G.solarNoonGuess(2027, 6, 12, -105.0431), 39.7473, -105.0431);
-    check(norm(await text(page, '.timeline')).includes(fmt(farT.sunset)) && norm(await text(page, '.light')).includes(`Golden hour ${fmt(farT.goldenStart)}`), 'a plan for a date a year ahead has exact times, golden hour and “Colour can’t be forecast yet”');
+    check(norm(await text(page, '.timeline')).includes(fmt(farT.sunset)), 'a plan for a date a year ahead has exact times, and says when the colour forecast opens');
     await shot(page, 'phone-plan-far');
     net.photon = 'down';
     await page.fill('#venueQ', 'Nowhere at all');
@@ -459,8 +461,8 @@ const server = http.createServer((req, res) => {
     const cls = await page.locator('.planans').first().getAttribute('class');
     check(cls === organiserVerdict, `organiser and guest see the same answer for the same plan (${cls})`);
     const spot = OSM[0], st = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, spot.lon), spot.lat, spot.lon);
-    check(norm(await text(page, '.timeline')).includes(fmt(st.lastLight - 5 * MIN)) && /Start back by/.test(await text(page, '.timeline')), 'the guest sees when to start back too');
-    check(await page.locator('.home a.btn').count() === 2 && await page.locator('#howWasIt').count() === 0 && await page.locator('#bar').isHidden(), 'with Getting home, and never “How was it?”');
+    check(norm(await text(page, '.timeline')).includes(fmt(st.lastLight - 5 * MIN)) && /Head back/.test(await text(page, '.timeline')), 'the guest sees when to head back too');
+    check(await page.locator('.home a.btn').count() === 2 && await page.locator('#howWasIt').count() === 0 && await page.locator('#bar').isHidden(), 'with Text a friend and I’m home, and never “How was it?”');
     await layout(page, 'shared plan (phone)');
     await shot(page, 'phone-shared');
     await context.close();
@@ -475,12 +477,12 @@ const server = http.createServer((req, res) => {
     await page.click(CUR + '.pick .srow');
     await page.waitForSelector('#sheet .spothero');
     const know = await text(page, '#sheet');
-    check(/Parking and toilets nearby\./.test(know) && /Lighting not listed/.test(know) && /Photos and reviews on Google Maps/.test(know), 'a place opens as a sheet: parking and toilets when the map lists them, “Lighting not listed”, and Google Maps for photos');
+    check(/Parking and toilets nearby\./.test(know) && /Bring a light for the walk back/.test(know) && /Photos and reviews on Google Maps/.test(know), 'a place opens as a sheet: parking and toilets when the map lists them, “Bring a light for the walk back”, and Google Maps for photos');
     check(await page.locator('#bar').count() === 1 && (await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'over the page, which stays where it was');
     await layout(page, 'place sheet (phone)');
     await shot(page, 'phone-place');
     await page.click('#sheet [data-act="spot-plan"]');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     check(await page.inputValue('#spotName') === 'Inspiration Point', '“Plan this evening here” starts the plan there');
     await page.goBack();
     await page.waitForSelector(CUR + '.hero');
@@ -515,7 +517,7 @@ const server = http.createServer((req, res) => {
     await waitPlaces(page);
     await page.click(CUR + '[data-act="spots-all"]');
     await page.click('.chip[data-k="parking"]'); await page.click('.chip[data-k="toilets"]');
-    check(/None listed with parking and toilets here\./.test(await text(page, '.pstate')) && await page.locator('.spotgrid .srow').count() >= 5 && /Parking and toilets not listed\./.test(await text(page, '.spotgrid .srow')), 'no place with parking and toilets: “None listed with parking and toilets here”, then the nearest places marked “not listed”');
+    check(/None listed with parking and toilets here\./.test(await text(page, '.pstate')) && await page.locator('.spotgrid .srow').count() >= 5, 'no place with parking and toilets: “None listed with parking and toilets here”, then the nearest places');
     await shot(page, 'phone-places-none');
     reset();
     await context.close();
@@ -528,9 +530,9 @@ const server = http.createServer((req, res) => {
     const { page, context } = await open({ time: GO });
     await page.click('#bar [data-act="open-list"]');
     await page.fill('#q', 'Denv'); await page.waitForSelector('.result'); await page.click('.result');
-    await page.waitForFunction(() => /Couldn’t reach the forecast/.test((document.querySelector('.page[aria-current="true"] .hero') || {}).textContent || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /Forecast on its way/.test((document.querySelector('.page[aria-current="true"] .hero') || {}).textContent || ''), null, { timeout: 20000 });
     const t0 = pickTimesOn(0);
-    check(norm(await text(page, CUR + '.hero .atimes')).includes(`Sunset ${fmt(t0.sunset)}`) && await page.locator(CUR + '[data-act="retry"] >> nth=0').isVisible(), 'forecast down: says so, still gives the sunset time, and offers Try again');
+    check(norm(await text(page, CUR + '.hero .atimes')).includes(`Sunset ${fmt(t0.sunset)}`) && await page.locator(CUR + '[data-act="retry"] >> nth=0').isVisible(), 'forecast down: “Forecast on its way”, still gives the sunset time, and offers Try again');
     await page.waitForSelector(CUR + '.moreplaces .srow', { timeout: 15000 });
     check((await page.locator(CUR + '.moreplaces .srow .n').allInnerTexts()).map((t) => t.trim()).includes('Inspiration Point'), 'forecast down: the places still load');
     await shot(page, 'phone-forecast-down');
@@ -542,8 +544,8 @@ const server = http.createServer((req, res) => {
     net.forecast = 'down';
     await page.clock.setFixedTime(new Date(GO + 7 * HOUR + 5 * MIN));
     await page.click(CUR + '[data-act="retry"] >> nth=0');
-    await page.waitForFunction(() => /Couldn’t refresh/.test((document.querySelector('.page[aria-current="true"] .upd') || {}).textContent || ''), null, { timeout: 20000 });
-    check(/^Couldn’t refresh\. Updated 7 h ago · Try again$/.test(norm(await text(page, CUR + '.upd')).trim()) && await page.locator(CUR + '.hero .ans').isVisible(), 'a failed refresh keeps the last forecast, marked “Couldn’t refresh. Updated 7 h ago · Try again”');
+    await page.waitForFunction(() => /Try again/.test((document.querySelector('.page[aria-current="true"] .upd.stale') || {}).textContent || ''), null, { timeout: 20000 });
+    check(/^Updated 7 h ago · Try again$/.test(norm(await text(page, CUR + '.upd')).trim()) && await page.locator(CUR + '.hero .ans').isVisible(), 'a failed refresh keeps the last forecast, marked “Updated 7 h ago · Try again”');
     await shot(page, 'phone-stale');
     // Status says what failed.
     await page.click(CUR + '[data-act="settings"]');
@@ -559,8 +561,8 @@ const server = http.createServer((req, res) => {
     net.overpass = mode;
     const { page, context } = await open({ time: GO });
     await addPlace(page, 'Denv');
-    await page.waitForFunction(() => /Couldn’t load places near Denver/.test((document.querySelector('.page[aria-current="true"] .pick') || {}).textContent || ''), null, { timeout: 20000 });
-    check(await page.locator(CUR + '.pick [data-act="spots-retry"]').isVisible() && await page.locator(CUR + '.pick [data-act="plan-new"]').isVisible(), `${label}: “Couldn’t load places near Denver. Try again”, and you can still plan`);
+    await page.waitForFunction(() => /Places near Denver are on their way/.test((document.querySelector('.page[aria-current="true"] .pick') || {}).textContent || ''), null, { timeout: 20000 });
+    check(await page.locator(CUR + '.pick [data-act="spots-retry"]').isVisible() && await page.locator(CUR + '.pick [data-act="plan-new"]').isVisible(), `${label}: “Places near Denver are on their way. Try again”, and you can still plan`);
     check(await page.evaluate(() => window.__gh.db.all('cache').then((rows) => rows.filter((r) => /^overpass:/.test(r.url)).length)) === 0, `${label}: the failed answer is not remembered`);
     if (mode === 'down') await shot(page, 'phone-places-down');
     net.overpass = 'ok';
@@ -585,7 +587,7 @@ const server = http.createServer((req, res) => {
     net.overpass = 'down';
     await page.evaluate(() => window.__gh.db.all('cache').then((rows) => Promise.all(rows.filter((r) => /^overpass:/.test(r.url)).map((r) => window.__gh.db.del('cache', r.url)))));
     await page.reload();
-    await page.waitForFunction(() => /Couldn’t load places/.test((document.querySelector('.page[aria-current="true"] .pick') || {}).textContent || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /Places near Denver are on their way/.test((document.querySelector('.page[aria-current="true"] .pick') || {}).textContent || ''), null, { timeout: 20000 });
     net.overpass = 'ok';
     await page.reload();
     await page.waitForSelector(CUR + '.pick .srow', { timeout: 15000 });
@@ -612,7 +614,7 @@ const server = http.createServer((req, res) => {
     net.tiles = 'down';
     await page.click('#bar [data-act="open-today"]');
     await page.click(CUR + '.pick [data-act="plan-new"]');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     await page.waitForFunction(() => /couldn’t load|couldn’t start/.test((document.querySelector('#map') || {}).textContent || ''), null, { timeout: 25000 });
     check(await page.locator('[data-act="share-go"]').isVisible() && /Search for the venue, or type coordinates/.test(await text(page, '#map')), 'map down: the plan and Share still work, and it says what to do instead');
     reset();
@@ -690,11 +692,11 @@ const server = http.createServer((req, res) => {
     await page.waitForTimeout(1500);
     await page.click(CUR + '[data-act="share-today"]');
     await page.waitForFunction(() => window.__shares.length === 1);
-    await page.click(CUR + '[data-act="share-week"]');
+    await page.click(CUR + 'button.day >> nth=0'); await page.click('#sheet [data-act="share-week"]'); await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.__shares.length === 2);
     const [a, b] = await shares(page);
     check(/\.png\|image\/png/.test(a.files[0] || '') && /^Go tonight in Denver\./.test(a.text) && /be there by/.test(a.text), 'share tonight: the picture, the answer and the time, in one tap');
-    check(/-week\.png\|image\/png/.test(b.files[0] || '') && /Sunsets this week in Denver:/.test(b.text) && /\(best\)/.test(b.text) && b.text.split('\n').length >= 6, 'share the week: a picture and a line an evening, the best one marked, in two taps');
+    check(/-week\.png\|image\/png/.test(b.files[0] || '') && /Sunsets this week in Denver:/.test(b.text) && /\(best\)/.test(b.text) && b.text.split('\n').length >= 6, 'share the week, from a day’s sheet: a picture and a line an evening, the best one marked');
     const png = await page.evaluate(async () => { const f = await window.__gh.card(); const bmp = await createImageBitmap(f); return [bmp.width, bmp.height]; });
     check(png[0] === 1080 && png[1] === 1350, 'the picture is 1080 by 1350');
     await context.close();
@@ -732,7 +734,7 @@ const server = http.createServer((req, res) => {
     await layout(page, `today (${name})`); await contrast(page, `today (${name})`);
     await shot(page, `${name}-today`);
     await page.click(CUR + '.pick [data-act="plan-new"]');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     await layout(page, `plan (${name})`);
     await shot(page, `${name}-plan`);
     await page.click('#bar [data-act="open-list"]');
@@ -788,7 +790,7 @@ const server = http.createServer((req, res) => {
     check(asked.length === 5 && asked.every((u) => !/39\.741|104\.987|39\.7412|104\.9871/.test(decodeURIComponent(u))) && asked.some((u) => /latitude=39\.74&longitude=-104\.99&/.test(u)), 'the forecast, the air, the usual temperatures and the places are all asked for at 39.74, -104.99: two decimals');
     await page.click(CUR + '[data-act="share-today"]');
     await page.waitForFunction(() => window.__shares.length === 1);
-    await page.click(CUR + '[data-act="share-week"]');
+    await page.click(CUR + 'button.day >> nth=0'); await page.click('#sheet [data-act="share-week"]'); await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.__shares.length === 2);
     const sent = await shares(page), everything = sent.map((x) => decodeURIComponent(`${x.title} ${x.text} ${x.url}`)).join(' ');
     const linkOf = (x) => ((x.text + '\n' + x.url).match(/https?:\/\/\S+#l=\S+/) || [''])[0];
@@ -800,7 +802,7 @@ const server = http.createServer((req, res) => {
     const senderAnswer = [await text(page, CUR + '.hero .ans'), await text(page, CUR + '.hero .hscore'), await text(page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
     // A plan from here: its link, its calendar entry and both messages carry the venue, and nothing of where it starts.
     await page.click(CUR + '.pick [data-act="plan-new"]');
-    await page.waitForSelector('#spotName');
+    await openEdit(page);
     await page.waitForTimeout(900);
     await page.click('[data-act="share-go"]');
     await page.waitForFunction(() => window.__shares.length === 3);

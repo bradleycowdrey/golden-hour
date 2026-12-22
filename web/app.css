@@ -273,7 +273,7 @@ table.cmp td button:hover { background: var(--fill-strong); }
 .colour b { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
 .colour .n { font-size: 15px; font-weight: 500; color: var(--t85); }
 .colour.c-brilliant b { color: #FFD591; } .colour.c-rich b { color: #FFD08A; } .colour.c-warm b { color: #F0C9A0; }
-.colour.c-soft b { color: #E6DCD0; } .colour.c-muted b { color: #CFC8BE; }
+.colour.c-soft b { color: #E6DCD0; } .colour.c-gentle b { color: #CFC8BE; }
 .colour.sm { padding: 3px 10px; gap: 6px; background: rgba(0,0,0,.34); }
 .colour.sm .k { display: none; }
 .colour.sm b { font-size: 14px; }
@@ -307,7 +307,7 @@ table.cmp td button:hover { background: var(--fill-strong); }
 .hero .cond.colour b { font-size: inherit; font-weight: 600; }
 .hero .cond.colour .n { font-size: inherit; font-weight: 500; color: inherit; opacity: 1; }
 .hero .cond.colour.c-brilliant b, .hero .cond.colour.c-rich b { color: #FFE3B5; }
-.hero .cond.colour.c-warm b { color: #FBD9B4; } .hero .cond.colour.c-soft b, .hero .cond.colour.c-muted b { color: #fff; }
+.hero .cond.colour.c-warm b { color: #FBD9B4; } .hero .cond.colour.c-soft b, .hero .cond.colour.c-gentle b { color: #fff; }
 .hilo { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0 8px; margin: 0; font-size: 20px; font-weight: 500; line-height: 1.3; }
 .hilo.verdict { padding: 0; margin: 0; background: none; border-radius: 0; text-shadow: inherit; color: #fff; }
 .hilo.verdict svg { width: 20px; height: 20px; }
@@ -353,7 +353,7 @@ table.cmp td button:hover { background: var(--fill-strong); }
 .cbar i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 5px; border-radius: 5px; }
 .f-brilliant { background: linear-gradient(90deg, #F4B860, #F08A4B 60%, #E0527A); } .f-rich { background: linear-gradient(90deg, #E9C98A, #F4B860 60%, #F08A4B); }
 .f-warm { background: linear-gradient(90deg, #C9C2B8, #F0C9A0); } .f-soft { background: #CFC6BB; } .f-muted { background: #9A938C; }
-.c-brilliant, .c-rich { color: #FFE0AE; } .c-warm { color: #FBD9B4; } .c-soft, .c-muted { color: #fff; }
+.c-brilliant, .c-rich { color: #FFE0AE; } .c-warm { color: #FBD9B4; } .c-soft, .c-gentle { color: #fff; }
 .v.go { color: #FFD08A; } .v.maybe { color: #FFF1E5; } .v.skip { color: #E3DDD4; }
 @container (max-width: 330px) { .day { grid-template-columns: 52px 44px 32px minmax(0, 1fr) 70px; gap: 8px; } .day .d { font-size: 16px; } }
 
@@ -878,9 +878,9 @@ svg.horizon text { font: 500 14px var(--font); fill: rgba(255,255,255,.8); color
 .daily .eyebrow { margin-bottom: 14px; }
 .days.cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: stretch; }
 .days.cols .day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; min-height: 0; padding: 8px 0 10px; border: 0; border-radius: 16px; background: none; color: inherit; text-align: center; }
-.days.cols .day.today { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.16); }
+.days.cols .day.focus { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.16); }
 .days.cols .day .d { font-size: 13px; font-weight: 600; line-height: 16px; color: var(--t85); }
-.days.cols .day.today .d { color: #fff; }
+.days.cols .day.focus .d { color: #fff; }
 .days.cols .day .ic { display: flex; flex-direction: column; align-items: center; gap: 4px; order: 3; }
 .days.cols .day .ic svg { width: 26px; height: 26px; }
 .days.cols .day .ic small.best { order: 2; font-size: 13px; font-weight: 600; line-height: 16px; letter-spacing: -.01em; }
@@ -989,3 +989,52 @@ button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webki
   .days.cols .day .pillar { height: 56px; }
 }
 .pagefoot .upd { display: inline-block; padding: 0 14px; border-radius: 999px; background: rgba(12,8,20,.6); text-shadow: none; }
+
+/* 0.13: fewer rectangles. The time under the answer is plain text, the week sits on the sky, Why is a quiet line. */
+.hero .atimes { padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.daily { margin: 4px 0 8px; }
+.pick .leave { margin: 6px 0 0; font-size: 16px; color: var(--t85); }
+.pick .leave b { color: #fff; font-weight: 600; }
+.pick .more { border-top: 0; margin-top: 2px; }
+.fold .foldrow { justify-content: center; min-height: 44px; padding: 8px 16px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.fold .foldrow .ft { flex: 0 1 auto; }
+.fold .foldrow b { font-size: 15px; color: var(--t85); }
+
+/* 0.13: one card. Every card is the same shape, the same padding and the same gap from the next, on every screen;
+   rows inside a card share one rhythm. Section labels are gone. */
+:root { --gap: 16px; --pad: 20px; --radius: 22px; }
+.card, .foldrow { border-radius: var(--radius); }
+.card { padding: var(--pad); }
+.two, .col, .two > .col { gap: var(--gap); }
+.page .two { gap: var(--gap) 20px; }
+.sheet > .card, .sheet > section, .sheet > .warn, .sheet > .cta, .sheet > .row { margin-top: var(--gap); }
+.sheet .hero + .card, .sheet .cta + .card { margin-top: var(--gap); }
+.card > * + * { margin-top: 12px; }
+.card > .eyebrow + * { margin-top: 8px; }
+.pick > .cta, .pick > .more { margin-top: 12px; }
+.sheetlinks { margin: var(--gap) 4px 0; }
+.sheetlinks .link, .anydate.link { min-height: 44px; display: inline-flex; align-items: center; border: 0; padding: 0; background: none; color: #FFE3B5; font-size: 15px; font-weight: 600; margin: 0; }
+.days.cols { gap: 6px; }
+.days.cols .day { gap: 8px; padding: 10px 0; }
+/* The plan */
+.planacts .row { gap: 10px; flex-wrap: wrap; justify-content: center; }
+.planacts .btn svg { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
+.evening .home { gap: 10px; justify-content: center; }
+.evening .home .btn svg { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.timeline .what span:empty { display: none; }
+.place .map { margin: 0; }
+.edit > summary { min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; color: #FFE3B5; font-weight: 600; font-size: 15px; }
+.edit > summary::-webkit-details-marker { display: none; }
+.edit[open] > summary { margin-bottom: 8px; }
+.bring .items.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bring .items.chips .item { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.08); border: 0; }
+.bring .items.chips .item.done { opacity: .55; }
+.bring .items.chips .item label { margin: 0; }
+.bring .items.chips .item .n { font-size: 15px; }
+.bring .additem { display: flex; gap: 8px; }
+.circle.plus { font-size: 26px; line-height: 1; font-weight: 300; }
+.plan-row .r { font-size: 14px; }
+.pick > .srow:first-child, .pick .srow { border-top: 0; }
+.fold { display: flex; justify-content: center; }
+.fold .foldrow { width: auto; min-height: 40px; padding: 0 18px; border-radius: 999px; background: rgba(12,8,20,.6); gap: 8px; }
+.fold .foldrow b { color: #fff; font-size: 14px; }

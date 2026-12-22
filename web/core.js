@@ -200,7 +200,7 @@
   // Colour in the clouds is the point, so it carries most of the score; the rest only shade it.
   const WEIGHTS = { c: 0.70, s: 0.10, a: 0.10, k: 0.10 };
   /** The colour class: a name for the colour score (0 to 1), richest first. */
-  const COLOUR_CLASSES = [[0.85, 'Brilliant'], [0.65, 'Rich'], [0.45, 'Warm'], [0.25, 'Soft'], [0, 'Muted']];
+  const COLOUR_CLASSES = [[0.85, 'Brilliant'], [0.65, 'Rich'], [0.45, 'Warm'], [0.25, 'Soft'], [0, 'Gentle']];
   function colourClass(c) { return COLOUR_CLASSES.find(([min]) => c >= min)[1]; }
   const isThunder = (c) => c >= 95 && c <= 99;
   const isFog = (c) => c === 45 || c === 48;
@@ -268,7 +268,7 @@
   /** 'tonight' for day 0, 'forecast' for days 1 and 2, 'outlook' for 3 to 5, otherwise 'none' (not rated). */
   function tierOf(day) { return day === 0 ? 'tonight' : day <= 2 ? 'forecast' : day <= 5 ? 'outlook' : 'none'; }
   function verdictOf(score) { return score >= 3.5 ? 'go' : score >= 2.5 ? 'maybe' : 'skip'; }
-  const VERDICT_WORD = { go: 'Go', maybe: 'Maybe', skip: 'Skip' };
+  const VERDICT_WORD = { go: 'Go', maybe: 'Maybe', skip: 'Quiet' };
 
   /** The rating for one evening.
       x: inputsAt(); opts: {day (0 = today), normal (°C or null), spotType ('outdoor', 'water', 'peak', 'venue'),
@@ -290,13 +290,13 @@
     let qualifier = '';
     if (cap) qualifier = '';
     else if (tier === 'outlook') qualifier = 'may change';
-    else if (verdict === 'go' && lo < 3.5) qualifier = 'could slip to Maybe';
+    else if (verdict === 'go' && lo < 3.5) qualifier = 'may ease to Maybe';
     else if (verdict === 'skip' && hi >= 2.5) qualifier = 'could reach Maybe';
     else if (verdict === 'maybe') {
       const up = hi >= 3.5, down = lo < 2.5;
-      if (up && down) qualifier = 3.5 - score <= score - 2.5 ? 'could reach Go' : 'could slip to Skip';
+      if (up && down) qualifier = 3.5 - score <= score - 2.5 ? 'could reach Go' : 'may ease to Quiet';
       else if (up) qualifier = 'could reach Go';
-      else if (down) qualifier = 'could slip to Skip';
+      else if (down) qualifier = 'may ease to Quiet';
     }
     const smoke = x.pm25 != null && x.aod != null && x.pm25 > 35 && x.aod > 0.5;
     const warnings = [];
@@ -311,25 +311,25 @@
 
   // ---------- The reason sentence (section 4.6) ----------
   function reason(x, p, cap, smoke, imperialFirst) {
-    if (cap === 'thunder') return 'Thunderstorms nearby: one to skip.';
-    if (cap === 'rain') return 'Rain will likely hide it.';
-    if (cap === 'snow') return 'Snow will likely hide it.';
-    if (cap === 'fog') return 'Fog will likely hide it.';
-    if (cap === 'overcast') return 'Low cloud will likely block it.';
-    if (smoke) return 'Smoky: a red sun, muted sky.';
+    if (cap === 'thunder') return 'Storms about: save it for a calmer evening.';
+    if (cap === 'rain') return 'Rain about: save it for a clearer evening.';
+    if (cap === 'snow') return 'Snow about: save it for a clearer evening.';
+    if (cap === 'fog') return 'Fog about: save it for a clearer evening.';
+    if (cap === 'overcast') return 'Thick low cloud: save it for a clearer evening.';
+    if (smoke) return 'Smoky: a deep red sun.';
     let s;
-    if (p.s < 0.4) s = 'Cloud to the west will likely hide the sun';
+    if (p.s < 0.4) s = 'Cloud to the west may cover the sun';
     else if (p.c >= 0.8 && p.s >= 0.6) s = 'High cloud should catch the colour; clear to the west';
-    else if (p.c >= 0.6 && p.s < 0.6) s = 'Colour likely overhead, though the sun may slip behind cloud';
-    else if (p.canvas < 5) s = 'Clear sky: no cloud to catch the colour';
-    else if ((x.low || 0) >= 40) s = 'Low cloud may block some of it';
-    else if (p.canvas > 70) s = 'A thick cloud layer may mute it';
+    else if (p.c >= 0.6 && p.s < 0.6) s = 'Colour likely overhead';
+    else if (p.canvas < 5) s = 'Clear sky: a clean, golden sunset';
+    else if ((x.low || 0) >= 40) s = 'Some low cloud: colour in the gaps';
+    else if (p.canvas > 70) s = 'Thick cloud: soft, gentle light';
     else s = 'Some cloud to catch a little colour';
     let m = '', short = '';
-    if (p.a < 0.5) m = short = 'hazy';
+    if (p.a < 0.5) m = short = 'soft, hazy light';
     else if (p.wind < 0.5) { m = 'breezy: ' + windText(p.w, imperialFirst); short = 'breezy: ' + windText(p.w, imperialFirst, true); }
-    else if (p.temp < 0.5) m = short = (p.normal != null ? x.apparent < p.normal : x.apparent < 15) ? 'cold for the time of year' : 'hot for the time of year';
-    else if (p.rain < 1) m = short = 'showers possible';
+    else if (p.temp < 0.5) m = short = (p.normal != null ? x.apparent < p.normal : x.apparent < 15) ? 'bring a warm layer' : 'a warm evening';
+    else if (p.rain < 1) m = short = 'bring a jacket';
     if (!m) return s + '.';
     const full = `${s}; ${m}.`;
     return full.length <= 90 ? full : `${s}; ${short}.`;

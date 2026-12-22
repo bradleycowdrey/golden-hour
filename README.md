@@ -13,7 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.12.0.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.0.
+
+New in 0.13.0: Today always says when to go. When tonight is a washout the top names the next good evening ("Go Tuesday", "Wednesday looks promising"), the words are positive throughout, and every screen is simpler: no section labels, the week as pictures, one timeline on a plan, and one card style everywhere.
 
 New in 0.12.0: a new top for Today. The score is the sun's path from one horizon to the other, with the sun where
 the evening scores, and on opening the sky unfolds from the top, the sun climbs its arc as the score counts up,
@@ -27,13 +29,14 @@ under the date.
 
 ## What it does
 
-- **One answer.** Open it and the top of the page says "Go tonight", "Maybe tonight" or "Not tonight", why,
-  and one time: sunset, and when to be there. A Not tonight names the next good evening. The score, the
-  colour class and every input are one tap down, under Why.
+- **One answer, always when to go.** The top of the page says "Go tonight" or "Tonight looks promising",
+  why, and one time: sunset, and when to be there. When tonight is a washout it names the next good evening
+  instead ("Go Tuesday", "Wednesday looks promising"); quiet evenings are said kindly, never "Not tonight".
+  The score and every input are one tap down, under Why.
 - **One place, one tap.** Under the answer is the place to watch from (your own nearest spot, or the top
   easy-to-reach one) and "Plan this evening". The plan is kept from the first tap and shared in one more.
-- **Getting home.** Every plan says when to start back so the walk is done before dark, offers "Text a
-  friend where I'll be" and "I'm home", and never claims a place is lit or safe.
+- **Getting home.** Every plan's timeline ends with when to head back so the walk is done before dark,
+  with "Text a friend" and "I'm home" beside it.
 - **Three places to be**: Today (a page for each location, swiped between), Plans and Places. A day, a
   place and Settings open as sheets over the page, and Back always goes one step back.
 - **Places you can check**: landmarks, adventurous places, dining with a view and your own spots, from
