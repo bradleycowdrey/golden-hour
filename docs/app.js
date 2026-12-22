@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const G = window.GH;
-  const VERSION = '0.13.0';
+  const VERSION = '0.13.1';
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -662,26 +662,27 @@
     return v === 'go' ? `Go ${w}` : v === 'maybe' ? `${w.charAt(0).toUpperCase() + w.slice(1)} looks promising` : `Quiet ${w}`;
   }
   const answerShort = (r) => (r.verdict === 'go' ? 'Go' : r.verdict === 'maybe' ? 'Maybe' : 'Quiet');
+  /** One location in Places: its sky, its name, and when to go there, on two lines. Tap to open it on Today. */
   function listRows() {
     return S.places.map((p) => {
-      const evs = evenings(p), f = focusDay(p, evs), ev = evs[f], r = ev.rating, d = DATA[p.id] || {};
-      const when = ev.times.sunset == null ? 'No sunset on this date' : `Sunset ${timeText(ev.times.sunset, p.tz)}`;
-      const right = r ? `<span class="rt" aria-hidden="true"><span class="v ${r.verdict}">${icon(r)}${esc(answerText(ev))}</span></span>`
-        : `<span class="rt muted small">${d.error && !d.fc ? 'No forecast' : ev.times.state === 'none' ? '' : '…'}</span>`;
-      return `<div class="lrow-wrap"><button type="button" class="lrow card" data-act="goto" data-id="${esc(p.id)}"${r ? ` aria-label="${esc(p.name)}. ${esc(answerText(ev))}. ${esc(when)}."` : ''}>
+      const evs = evenings(p), f = focusDay(p, evs), ev = evs[f], r = ev.rating;
+      const when = ev.times.sunset == null ? '' : `Sunset ${timeText(ev.times.sunset, p.tz)}`;
+      const ans = r ? topAnswer(ev) : '';
+      const line = r ? `<span class="v ${r.verdict}">${icon(r)}${esc(ans)}</span>${when ? `<span class="st">${esc(when)}</span>` : ''}` : `<span class="st">${esc(when)}</span>`;
+      return `<div class="lrow-wrap"><button type="button" class="lrow card" data-act="goto" data-id="${esc(p.id)}" aria-label="${esc(p.name)}.${ans ? ` ${esc(ans)}.` : ''}${when ? ` ${esc(when)}.` : ''}">
         <span class="swatch" data-sky="${skyFor(r).join(',')}" aria-hidden="true"></span>
-        <span class="l"><span class="n">${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}${p.here ? ' <span class="tag">Here</span>' : ''}</span><span class="r">${esc(when)}</span></span>${right}</button>
+        <span class="l"><span class="n">${esc(p.name)}</span><span class="r" aria-hidden="true">${line}</span></span>
+        ${p.sample ? '<span class="tag">Sample</span>' : p.here ? '<span class="tag">Here</span>' : ''}<span class="chev" aria-hidden="true">${SP.chev}</span></button>
         ${S.editing && S.places.length > 1 ? `<button type="button" class="chip-x" data-act="remove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">×</button>` : ''}</div>`;
     }).join('');
   }
   function listView() {
-    const real = S.places.filter((x) => !x.sample);
     return `<div class="row top"><h1>Places</h1><span class="sp"></span><button type="button" class="circle" data-act="settings" aria-label="Settings">${BAR.gear}</button></div>
       <section class="search card"><div class="box"><input id="q" type="search" placeholder="Add a town or city" autocomplete="off" aria-label="Add a town or city"></div>
         <div class="results" id="results" aria-live="polite"></div>
         <div class="row" data-gap><button type="button" class="btn" data-act="locate">Use my location</button><span class="sp"></span>${S.places.length > 1 ? `<button type="button" class="btn quiet" data-act="edit">${S.editing ? 'Done' : 'Edit'}</button>` : ''}</div></section>
       <div id="listRows" class="lrows">${listRows()}</div>
-      ${real.length === 1 ? '<p class="small hint1">Add another place to swipe between them on Today.</p>' : ''}`;
+`;
   }
   function bindSearch() { const q = $('#q'); if (q) { q.addEventListener('input', onSearchInput); if (S.focusSearch) { S.focusSearch = false; q.focus(); } } drawResults(); }
   function drawResults() {
@@ -1472,7 +1473,7 @@
     { key: 'adventurous', title: 'Adventurous', sub: 'Worth the effort: a drive up, a hike or a climb', icon: 'peak' },
     { key: 'dining', title: 'Dining with a view', sub: 'Terraces and rooftops. You may need to book', icon: 'dining' },
   ];
-  const EFFORT = { easy: 'Easy to reach', medium: 'Medium effort', high: 'High effort', low: 'Easy to reach' };
+  const EFFORT = { easy: 'Easy to reach', medium: 'Worth the walk', high: 'Worth the climb', low: 'Easy to reach' };
   const SP = {
     landmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20V10l6-5 6 5v10M10 20v-5h4v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     peak: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 20 9 8l3.500 6 2.500-3.500L21.500 20z" fill="currentColor"/><path d="M9 8 7.300 11.200 9 10.500l1.600.9z" fill="#fff" opacity=".7"/></svg>',
@@ -1543,14 +1544,14 @@
     const d = DATA[p.id];
     d.spots = G.rankSpots(d.spotsRaw, { lat: p.lat, lon: p.lon, elevation: d.elevation == null ? null : d.elevation, facing: evenings(p)[0].times.azimuth });
   }
-  /** Parking and toilets within a short walk of the places most likely to be shown: a second, small lookup. */
+  /** Parking within a short walk of the places most likely to be shown: a second, small lookup. */
   async function loadNear(p) {
     const d = DATA[p.id], s = allSpots(p);
     if (!s || (d.near && d.near !== 'error') || d.nearLoading) return;
     const list = [...ownSpots(p).slice(0, 6), ...s.easy.slice(0, 14), ...s.dining.slice(0, 14), ...s.adventurous.slice(0, 6)];
     if (!list.length) { d.near = {}; return; }
     d.nearLoading = true;
-    try { d.near = G.matchNear(list, (await overpass(G.nearQuery(list), 'Parking and toilets', SPOT_TTL, true)).elements); } catch { d.near = 'error'; } finally { d.nearLoading = false; }
+    try { d.near = G.matchNear(list, (await overpass(G.nearQuery(list), 'Parking', SPOT_TTL, true)).elements); } catch { d.near = 'error'; } finally { d.nearLoading = false; }
   }
   function finishSample(p) {
     const out = {};
@@ -1571,16 +1572,11 @@
     for (const list of s ? Object.values(s) : []) { const hit = list.find((x) => x.id === id); if (hit) return hit; }
     return ownSpots(p).find((x) => x.id === id) || null;
   }
-  /** What the map says is within a short walk of a place: {parking, toilets}, or null when it wasn't checked. */
+  /** What the map says is within a short walk of a place: {parking}, or null when it wasn't checked. */
   function nearOf(p, s) { const d = DATA[p.id] || {}; return d.near && typeof d.near === 'object' ? d.near[s.id] || null : null; }
   function nearText(p, s) {
-    const d = DATA[p.id] || {}, n = nearOf(p, s);
-    if (d.near === 'error') return '';
-    if (!n) return d.nearLoading ? 'Checking for parking and toilets…' : '';
-    if (n.parking && n.toilets) return 'Parking and toilets nearby.';
-    if (n.parking) return 'Parking nearby.';
-    if (n.toilets) return 'Toilets nearby.';
-    return '';
+    const n = nearOf(p, s);
+    return n && n.parking ? 'Parking nearby.' : '';
   }
 
   const away = (s) => `${s.km < 0.2 ? 'Here' : `${esc(G.distanceText(s.km, settings.imperialFirst, true))} · about ${s.km < 1.5 ? `${Math.max(2, Math.round(s.km * 12))} min walk` : `${s.travel} min`}`}`;
@@ -1590,7 +1586,7 @@
     const q = named ? [s.name, p && p.name, p && p.region].filter(Boolean).join(', ') : `${s.lat},${s.lon}`;
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   }
-  const effortWord = (s) => (s.cat === 'own' ? 'Your spot' : s.cat === 'dining' ? 'May need a booking' : EFFORT[s.effort] || '');
+  const effortWord = (s) => (s.cat === 'own' ? 'Your spot' : s.cat === 'dining' ? 'Book ahead' : EFFORT[s.effort] || '');
   /** One row for a place: its picture, name, what it is, how far and how hard. Tapping opens it, or plans there. */
   function spotRow(s, p, i, act, date, extra) {
     return `<button type="button" class="srow" data-act="${act || 'spot-open'}" data-id="${esc(s.id)}" data-place="${esc(p.id)}"${date ? ` data-date="${date}"` : ''}>
@@ -1600,10 +1596,10 @@
   }
 
   /** All the places near a location, in four parts, with three filters for what you need there. */
-  const FILTERS = [['parking', 'Parking'], ['toilets', 'Toilets'], ['walk', 'Short walk']];
+  const FILTERS = [['parking', 'Parking'], ['walk', 'Short walk']];
   function passes(p, s) {
     const f = S.filters, n = nearOf(p, s);
-    return (!f.parking || !!(n && n.parking)) && (!f.toilets || !!(n && n.toilets)) && (!f.walk || WALK_OF_SPOT(s) <= 10);
+    return (!f.parking || !!(n && n.parking)) && (!f.walk || WALK_OF_SPOT(s) <= 10);
   }
   function spotsView() {
     const v = S.view, p = place(v.placeId), s = allSpots(p), mine = ownSpots(p), d = DATA[p.id] || {};
@@ -1611,27 +1607,27 @@
     const on = FILTERS.filter(([k]) => S.filters[k]), filtering = on.length > 0;
     const wants = on.map(([, label]) => label.toLowerCase()).join(' and ');
     const total = filtering && s ? [...mine, ...s.easy, ...s.dining, ...s.adventurous].filter((x) => passes(p, x)).length : 0;
-    const showNear = S.filters.parking || S.filters.toilets;
+    const showNear = S.filters.parking;
     const part = (c, list) => {
       const fit = filtering && total ? list.filter((x) => passes(p, x)) : list;
       const open = v.expanded[c.key], shown = open ? fit : fit.slice(0, 5);
       if (filtering && total && !fit.length) return '';
-      return `<section class="card spotcard a-${c.key}"><p class="eyebrow">${SP[c.icon]}<span>${c.title}</span></p><p class="catsub">${c.key === 'dining' ? 'From open map data, not checked. You may need to book' : c.sub}</p>
-        ${shown.length ? shown.map((x, i) => spotRow(x, p, i, null, null, showNear ? nearText(p, x) : '')).join('') : '<p class="small muted">None found nearby in open map data.</p>'}
+      return `<section class="card spotcard a-${c.key}"><p class="eyebrow">${SP[c.icon]}<span>${c.title}</span></p><p class="catsub">${c.key === 'dining' ? 'Restaurants and bars with a view' : c.sub}</p>
+        ${shown.length ? shown.map((x, i) => spotRow(x, p, i, null, null, showNear ? nearText(p, x) : '')).join('') : '<p class="small muted">More to discover nearby: add your own below.</p>'}
         ${fit.length > 5 ? `<button type="button" class="more" data-act="spots-more" data-k="${c.key}">${open ? 'Show fewer' : `Show ${fit.length - 5} more`}</button>` : ''}</section>`;
     };
     const chips = `<div class="chips" role="group" aria-label="Show places with">${FILTERS.map(([k, label]) => `<button type="button" class="chip" data-act="filter" data-k="${k}" aria-pressed="${!!S.filters[k]}">${label}</button>`).join('')}</div>`;
-    const none = filtering && s && !total ? `<p class="pstate" role="status">None listed with ${esc(wants)} here. These are the nearest places${showNear ? ', with what the map says about each' : ''}.</p>` : '';
+    const none = filtering && s && !total ? `<p class="pstate" role="status">The nearest places${wants ? ` (${esc(wants)} not listed yet)` : ''}.</p>` : '';
     const lists = !s ? `<section class="card">${placesState(p)}</section>` : `${none}<div class="spotgrid wide">${CATS.map((c) => part(c, s[c.key])).join('')}</div>`;
     const myFit = filtering && total ? mine.filter((x) => passes(p, x)) : mine;
     return `<div class="row top"><button type="button" class="btn quiet back" data-act="close-view">‹ ${esc(p.name)}</button></div>
       <header class="screenhead"><h1>Near ${esc(p.name)}</h1><p>Where to watch the sunset${p.sample ? ' (sample)' : ''}</p></header>
-      ${chips}${d.near === 'error' && showNear ? '<p class="pstate">Couldn’t check for parking and toilets. <button type="button" class="link" data-act="near-retry">Try again</button></p>' : ''}
+      ${chips}${d.near === 'error' && showNear ? '<p class="pstate">Parking details are on their way. <button type="button" class="link" data-act="near-retry">Try again</button></p>' : ''}
       ${lists}
       <section class="card spotcard a-own"><p class="eyebrow">${SP.heart}<span>Your spots</span></p><p class="catsub">Places you love to watch from. Only on this device.</p>
-        ${myFit.length ? myFit.map((x) => spotRow(x, p)).join('') : `<p class="small muted">${mine.length ? 'None of yours match.' : 'None yet.'}</p>`}
+        ${myFit.length ? myFit.map((x) => spotRow(x, p)).join('') : (mine.length ? '' : '<p class="small muted">Save the places you love here.</p>')}
         <div class="row" data-gap><button type="button" class="btn white" data-act="spot-add" data-place="${esc(p.id)}">Add your own spot</button></div></section>
-      <p class="small credit">${p.sample ? 'Sample places. ' : ''}From OpenStreetMap, not checked by us: well-known places, and places named for the sunset, come first. Parking and toilets are those the map lists within a short walk.</p>`;
+      <p class="small credit">${p.sample ? 'Sample places. ' : ''}From OpenStreetMap: well-known places, and places named for the sunset, come first.</p>`;
   }
 
   /** One place, in a sheet: what it is, what's there, how to get there, and the way to plan the evening. */
@@ -1642,17 +1638,16 @@
     facts.push(`${km < 0.2 ? 'Right here' : `${esc(G.distanceText(km, settings.imperialFirst))} from ${esc(p.name)}, about ${travel} min by car`}.`);
     const near = nearText(p, sp);
     if (near) facts.push(esc(near));
-    if (sp.wheelchair === 'yes') facts.push('Step-free access.'); else if (sp.wheelchair === 'no') facts.push('Not step-free.');
-    if (sp.dog === 'yes') facts.push('Dogs allowed.'); else if (sp.dog === 'no') facts.push('No dogs.');
-    if (sp.fee === 'yes') facts.push('There may be a fee.');
+    if (sp.wheelchair === 'yes') facts.push('Step-free access.');
+    if (sp.dog === 'yes') facts.push('Dogs welcome.');
     if (sp.hours) facts.push(`Hours: ${esc(sp.hours)}. Check before you go.`);
-    else if (sp.cat === 'dining') facts.push('Opening hours not listed. Check before you go.');
+    else if (sp.cat === 'dining') facts.push('Check opening hours before you go.');
     if (sp.ele != null && sp.gain != null && sp.gain > 50) facts.push(`${Math.round(sp.gain * 3.28084).toLocaleString('en-US')} ft · ${Math.round(sp.gain).toLocaleString('en-US')} m above ${esc(p.name)}.`);
     if (sp.faces === true) facts.push('Faces the sunset.');
-    if (sp.faces === false) facts.push('Faces away from the sunset: look for a clear view west.');
+    if (sp.faces === false) facts.push('Find a clear view west.');
     const stx = sp.lat != null ? timesAt(sp, ev.date) : null, st = stx && stx.sunset != null ? stx : ev.times;   // the place's own times, as its plan will show
     if (st.lastLight != null) facts.push(`${ev.day === 0 ? 'Tonight' : 'That evening'} it is dark by ${esc(timeText(st.lastLight, p.tz))}. Bring a light for the walk back.`);
-    const tonight = r ? `<p class="planans v ${r.verdict}">${icon(r)}<b>${esc(answerText(ev))}</b></p><p class="small">Sunset ${esc(timeText(st.sunset, p.tz))}, be there by ${esc(timeText(st.bestStart - 20 * MIN, p.tz))}.${km > 15 ? ` Forecast for ${esc(p.name)}; a plan uses the forecast here.` : ''}</p>` : '';
+    const tonight = r ? `<p class="planans v ${r.verdict}">${icon(r)}<b>${esc(topAnswer(ev))}</b></p><p class="small">Sunset ${esc(timeText(st.sunset, p.tz))}, be there by ${esc(timeText(st.bestStart - 20 * MIN, p.tz))}.${km > 15 ? ` Forecast for ${esc(p.name)}; a plan uses the forecast here.` : ''}</p>` : '';
     const links = [sp.website ? `<a class="btn" href="${esc(sp.website)}" target="_blank" rel="noopener">Website</a>` : '', sp.phone ? `<a class="btn" href="tel:${esc(sp.phone.replace(/[^\d+]/g, ''))}">Call</a>` : ''].join('');
     const canPlan = now() < endOf(ev, p);
     return `<div class="sh-head"><button type="button" class="done" data-act="sheet-close">Done</button><h2 id="sheetTitle">${esc(sp.kind || G.SPOT_CAT[sp.cat] || 'Your spot')}</h2>
@@ -1661,7 +1656,7 @@
       ${tonight ? `<section class="card">${tonight}</section>` : ''}
       <div class="cta row center">${canPlan ? `<button type="button" class="btn primary" data-act="spot-plan">Plan ${esc(planWord(ev))} here</button>` : ''}<a class="btn white" target="_blank" rel="noopener" href="${esc(directionsUrl(sp))}">${SP.car}Directions</a></div>
       <section class="card"><p class="eyebrow">${catIcon(sp.cat)}<span>Know before you go</span></p><ul class="facts">${facts.filter(Boolean).map((f) => `<li><span>${f}</span></li>`).join('')}</ul>
-        ${!own && !sp.sample ? `<p class="small muted" data-gap>${esc(G.spotReason(sp))}. From open map data, not checked.</p>` : ''}
+        ${!own && !sp.sample ? `<p class="small muted" data-gap>${esc(G.spotReason(sp))}.</p>` : ''}
         <div class="row" data-gap><a class="btn glink" target="_blank" rel="noopener" href="${esc(mapsUrl(sp, p))}">Photos and reviews on Google Maps</a>${links}</div></section>
       <section class="card"><p class="eyebrow">${SP.landmark}<span>Where</span></p><div class="map" id="map"><div class="msg">Loading the map…</div></div></section>
       <section class="card"><div class="row"><button type="button" class="btn" data-act="share-spot">${SP.share}Share this place</button><span class="sp"></span>

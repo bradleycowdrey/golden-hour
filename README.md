@@ -13,7 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.0.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.1.
+
+New in 0.13.1: a cleaner Places list (each place on two lines: its name, then when to go and the sunset) and kinder words on every place.
 
 New in 0.13.0: Today always says when to go. When tonight is a washout the top names the next good evening ("Go Tuesday", "Wednesday looks promising"), the words are positive throughout, and every screen is simpler: no section labels, the week as pictures, one timeline on a plan, and one card style everywhere.
 
@@ -40,8 +42,8 @@ under the date.
 - **Three places to be**: Today (a page for each location, swiped between), Plans and Places. A day, a
   place and Settings open as sheets over the page, and Back always goes one step back.
 - **Places you can check**: landmarks, adventurous places, dining with a view and your own spots, from
-  OpenStreetMap. Each says whether the map lists parking and toilets within a short walk, links to Google
-  Maps for photos, and can be filtered by Parking, Toilets and Short walk.
+  OpenStreetMap. Each says whether the map lists parking within a short walk, links to Google
+  Maps for photos, and can be filtered by Parking and Short walk.
 - **A chosen date and venue**: any date up to a year ahead has exact times (colour is forecast five days
   out); find a venue by name or address; golden hour and blue hour; an arrive-by, travel time and home-by
   you can set; a note; and "has it changed?" on every saved plan.
@@ -123,8 +125,8 @@ testers). The store listing and Play Console steps are in [docs/play/README.md](
 
 - `node --test tests/core.test.js tests/moon.test.js tests/spots.test.js`: the rules (37 tests): the rating
   against golden vectors, evening and plan times, start-back time, light windows, the share link, the
-  link to a place and its rounding, the Terms version, the calendar file, places ranking, and parking and
-  toilets matching.
+  link to a place and its rounding, the Terms version, the calendar file, places ranking, and parking
+  matching.
 - `node tests/web.test.js [screenshots-dir]`: drives the built app in a browser (Playwright, 298 checks) with
   stand-in services. It walks the fix plan's "done when" lines and forces every failure: forecast down,
   a refresh that fails, the open map down, answering with an error note, with nothing, or after 20 seconds,
