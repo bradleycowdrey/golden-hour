@@ -13,7 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.1.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.2.
+
+New in 0.13.2: the family header (the Golden Hour icon and name) and footer; "Tonight's sunset" above the score so a first look makes sense; the evening step by step under the week (leave, be there, sunset, afterglow, head back); a plan screen that opens with "My sunset plan", the leave time large, three action tiles and a timeline of icons, with the date marked Edit and the time to get there editable on the Leave step; and How was it? with five short, kind words and no Not now.
 
 New in 0.13.1: a cleaner Places list (each place on two lines: its name, then when to go and the sunset) and kinder words on every place.
 
@@ -127,7 +129,7 @@ testers). The store listing and Play Console steps are in [docs/play/README.md](
   against golden vectors, evening and plan times, start-back time, light windows, the share link, the
   link to a place and its rounding, the Terms version, the calendar file, places ranking, and parking
   matching.
-- `node tests/web.test.js [screenshots-dir]`: drives the built app in a browser (Playwright, 298 checks) with
+- `node tests/web.test.js [screenshots-dir]`: drives the built app in a browser (Playwright, 302 checks) with
   stand-in services. It walks the fix plan's "done when" lines and forces every failure: forecast down,
   a refresh that fails, the open map down, answering with an error note, with nothing, or after 20 seconds,
   parking lookup down, venue search down, map tiles down, location refused. Also Back from every screen,

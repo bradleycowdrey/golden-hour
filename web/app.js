@@ -957,7 +957,10 @@
     const dial = `<div class="dial v-${r.verdict}" data-frac="${frac.toFixed(3)}" data-score="${scoreText(r)}" aria-hidden="true">${dialSvg(frac)}
       <p class="hscore c-${r.colourClass.toLowerCase()}"><b class="num">${scoreText(r)}</b><span> of 5</span></p></div>`;
     const cd = ev.day === 0 && r.verdict !== 'skip' && ev.times.sunset != null && now() < ev.times.sunset && ev.times.sunset - now() < 3 * HOUR ? `<p class="cdown" data-at="${ev.times.sunset}" aria-hidden="true">${esc(untilText(ev.times.sunset))}</p>` : '';
-    return `${dial}<p class="ans" aria-hidden="true"><span>${esc(top ? topAnswer(ev) : answerText(ev))}</span></p>
+    // Say what the score is about, so a first look makes sense: "Tonight's sunset", "Friday's sunset".
+    const whose = ev.day === 0 ? 'Tonight’s' : ev.day === 1 ? 'Tomorrow’s' : `${dayName(ev.date, true)}’s`;
+    const kick = top ? `<p class="kick" aria-hidden="true">${ICON.go}<span>${esc(whose)} sunset</span></p>` : '';
+    return `${kick}${dial}<p class="ans" aria-hidden="true"><span>${esc(top ? topAnswer(ev) : answerText(ev))}</span></p>
       <p class="reason" aria-hidden="true">${esc(r.reason)}${tail}</p>
       <p class="atimes" aria-hidden="true"><b>Sunset ${esc(timeText(t.sunset, p.tz))}</b>${r.verdict === 'skip' ? '' : ` · be there by ${esc(timeText(t.bestStart - 20 * MIN, p.tz))}`}</p>${cd}`;
   }
@@ -1013,18 +1016,21 @@
     return `<p class="pstate">Add your favourite spot near ${esc(p.name)}.</p>`;
   }
   const planWord = (ev) => (ev.day === 0 ? 'this evening' : ev.day === 1 ? 'tomorrow' : dayName(ev.date, true));
+  /** The evening, as a plan would have it: leave, be there, sunset, afterglow, head back, for the place on top. */
+  function eveningSteps(p, ev) {
+    const r = ev.rating;
+    if (!r || r.verdict === 'skip' || ev.times.state === 'none' || now() > endOf(ev, p)) return '';
+    const best = bestPlace(p), walkIn = best ? (best.cat === 'own' ? (best.walkIn != null ? best.walkIn : 5) : WALK_OF_SPOT(best)) : 0, travel = best ? best.travel || 0 : 0;
+    const pt = G.planTimes(ev.times, { walkIn, travel, buffer: G.bufferMinutes(r.score, weekdayOf(ev.date)) });
+    if (!pt) return '';
+    return `<section class="card evening todayev" aria-label="The evening">${timeline(pt, p.tz, { leave: best ? `${walkIn + travel} min to get there` : '', twilight: ev.times.state === 'twilight', walkIn })}</section>`;
+  }
   function pickCard(p, ev, evs) {
     const r = ev.rating;
     if (!r || r.verdict === 'skip' || now() > endOf(ev, p)) return '';
     const best = bestPlace(p);
-    let leave = '';
-    if (best && ev.times.state !== 'none') {
-      const walkIn = best.cat === 'own' ? (best.walkIn != null ? best.walkIn : 5) : WALK_OF_SPOT(best);
-      const pt = G.planTimes(ev.times, { walkIn, travel: best.travel || 0, buffer: G.bufferMinutes(r.score, weekdayOf(ev.date)) });
-      leave = `<p class="leave">Leave by <b class="num">${esc(timeText(pt.leaveBy, p.tz))}</b></p>`;
-    }
     return `<section class="card pick">
-      ${best ? spotRow(best, p, null, null, null, nearText(p, best)) : placesState(p)}${leave}
+      ${best ? spotRow(best, p, null, null, null, nearText(p, best)) : placesState(p)}
       <div class="cta"><button type="button" class="btn primary" data-act="plan-new" data-date="${ev.date}"${best ? ` data-id="${esc(best.id)}"` : ''}>Plan ${esc(planWord(ev))}</button></div>
       <button type="button" class="more" data-act="spots-all" data-place="${esc(p.id)}">More places</button></section>`;
   }
@@ -1048,10 +1054,11 @@
   /** One place's page: the answer, one time, one place and the way to plan it; then why, more places and the week. */
   function pageHtml(p) {
     const d = DATA[p.id] || {}, evs = evenings(p), f = focusDay(p, evs), ev = evs[f], r = ev.rating;
-    const head = `<div class="htop"><button type="button" class="circle herogear" data-act="settings" aria-label="Settings">${BAR.gear}</button>
+    // The app's own name and icon on top, as on every app of the family; then the place and the date.
+    const head = `<div class="htop"><span class="brand"><img class="mark" src="icon.png" alt="" width="28" height="28"><b>Golden Hour</b></span><span class="sp"></span>
+      ${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : ''}<button type="button" class="circle herogear" data-act="settings" aria-label="Settings">${BAR.gear}</button></div>
       <div class="hplace"><h2>${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}</h2>
-      <p class="when">${esc(dayName(ev.date, true))}, ${esc(dateText(ev.date))}${p.region ? ` · ${esc(p.region.split(', ')[0])}` : ''}</p></div>
-      ${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : '<span class="circle ghost" aria-hidden="true"></span>'}</div>`;
+      <p class="when">${esc(dayName(ev.date, true))}, ${esc(dateText(ev.date))}${p.region ? ` · ${esc(p.region.split(', ')[0])}` : ''}</p></div>`;
     let hero;
     const upd = updatedLine(p);
     if (ev.times.state === 'none') hero = `<section class="hero">${head}<p class="none">No sunset here on this date</p><p class="reason">${ev.times.polar === 'day' ? 'The sun stays up all night.' : 'The sun stays below the horizon.'}</p></section>`;
@@ -1064,9 +1071,9 @@
 
     const warns = r ? r.warnings.map((w) => `<div class="warn" role="note">${ICON.warn}<span>${esc(w.text)}</span></div>`).join('') : '';
     const sample = p.sample ? `<section class="card ask"><p>This is a sample forecast. Add where you are for the real one.</p><button type="button" class="btn white" data-act="add-place">Add my place</button></section>` : '';
-    return `<div class="two"><div class="col lead">${hero}${warns}${weekCard(p, evs, ev.date)}</div>
-      <div class="col">${pickCard(p, ev, evs)}${sample}${howWasIt(p, evs)}${ev.times.state === 'none' || r ? '' : morePlaces(p, ev)}${whyFold(ev, p)}</div></div>
-      <div class="pagefoot">${r && !/stale/.test(upd) ? upd : ''}</div>`;
+    return `<div class="two"><div class="col lead">${hero}${warns}${sample}${weekCard(p, evs, ev.date)}${eveningSteps(p, ev)}</div>
+      <div class="col">${pickCard(p, ev, evs)}${howWasIt(p, evs)}${ev.times.state === 'none' || r ? '' : morePlaces(p, ev)}${whyFold(ev, p)}</div></div>
+      <div class="pagefoot">${r && !/stale/.test(upd) ? upd : ''}<p class="madeby"><a href="https://bradcowdrey.com" target="_blank" rel="noopener">Made by Bradley Cowdrey. Free. Forever.</a></p></div>`;
   }
 
   // ---------- Sheets: a day, a place, the place picker and Settings, over whatever is showing ----------
@@ -1169,14 +1176,13 @@
   }
   function howWasIt(p, evs) {
     const q = pendingRating(p, evs), j = S.justRated;
-    if (!q && j && j.placeId === p.id) return `<section class="card" id="ratedCard"><p class="eyebrow">Thanks</p>
-      <p>Saved in your sunset log on this device. It helps tune the forecast.</p></section>`;
+    if (!q && j && j.placeId === p.id) return `<section class="card" id="ratedCard"><p>Thanks! Saved in your sunset log, and it helps tune the forecast.</p></section>`;
     if (!q) return '';
-    const words = ['Nothing', 'Dull', 'Pleasant', 'Lovely', 'Stunning'];
-    return `<section class="card" id="howWasIt"><p class="eyebrow">How was it?</p>
-      <p>How was last night’s sunset in ${esc(p.name)}? Your answer stays on this device.</p>
+    // Short, kind words that fit under the number on the narrowest phone.
+    const words = ['Faint', 'Soft', 'Nice', 'Lovely', 'Wow'];
+    return `<section class="card" id="howWasIt"><p class="ask">How was last night’s sunset in ${esc(p.name)}?</p>
       <div class="rate" data-gap>${words.map((w, i) => `<button type="button" data-act="rate" data-date="${q.date}" data-v="${i + 1}" aria-label="${i + 1} out of 5: ${w}">${i + 1}<small>${w}</small></button>`).join('')}</div>
-      <div class="row" data-gap><button type="button" class="btn quiet" data-act="rate-later" data-date="${q.date}">Not now</button><span class="sp"></span><button type="button" class="btn quiet" data-act="rate" data-date="${q.date}" data-v="0">Didn’t see it</button></div></section>`;
+      <div class="row center" data-gap><button type="button" class="btn quiet" data-act="rate" data-date="${q.date}" data-v="0">I missed it</button></div></section>`;
   }
   async function loadLogged(p) {
     const d = DATA[p.id] || (DATA[p.id] = { prev: {}, snaps: {} });
@@ -1196,7 +1202,7 @@
         <div data-gap>${rows.map((r) => `<div class="plan-row"><span><span class="n">${esc(dayName(r.date))} ${esc(dateText(r.date))} · ${esc(name(r.placeId))}</span><br><span class="r">Forecast ${r.predicted.toFixed(1)} · You said ${r.observed} of 5</span></span></div>`).join('')}</div>
         <div class="row" data-gap><button type="button" class="btn" data-act="copy-log">Copy my log</button><a class="btn" target="_blank" rel="noopener" href="${esc(feedbackUrl(rows))}">Send it to GitHub</a></div>
         <p class="small muted" data-gap>Nothing is sent unless you choose to. Sending opens a pre-filled, public report on GitHub for you to review first. It names the town, never where you stood.</p>`
-    : '<p class="empty">No evenings rated yet. The morning after an evening, Golden Hour asks how the sunset was.</p>'}</section>`;
+    : '<p class="empty">Your rated sunsets will appear here. The morning after an evening, Golden Hour asks how the sunset was.</p>'}</section>`;
   }
   function feedbackUrl(rows) {
     const body = 'My Golden Hour sunset log (forecast → what I saw):\n\n' + rows.slice(0, 40).map((r) => `${r.date}  ${(S.places.find((x) => x.id === r.placeId) || { name: '?' }).name}  forecast ${r.predicted.toFixed(1)}  saw ${r.observed}/5  parts c${r.parts.c.toFixed(2)} s${r.parts.s.toFixed(2)} a${r.parts.a.toFixed(2)} k${r.parts.k.toFixed(2)}`).join('\n');
@@ -1269,16 +1275,25 @@
     return { p, ev, r, times, km, travel, buffer, pt, items, hasPin, tz, startBack: pt ? G.startBackBy(pt, dr.walkIn) : null };
   }
 
+  /** Small line icons for the plan's steps: leave, be there, sunset, afterglow, head back. */
+  const STEP = {
+    leave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M3.5 11h17M5 16h14v2.5H5zM7.5 13.5h.01M16.5 13.5h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    there: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="currentColor"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0M12 6.5V8.5M5.6 9.6l1.4 1.4M18.4 9.6 17 11M7 20.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    glow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h18M6 18.5h12M8.5 12a3.5 3.5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 9c3-2 13-2 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  };
   function timeline(pt, tz, opts) {
     const o = opts || {};
-    const row = (cls, ms, title, sub) => `<div class="tl ${cls}"><span class="t num">${esc(timeText(ms, tz))}</span><span class="dot"></span><span class="what"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span></div>`;
+    const row = (cls, ic, ms, title, sub) => `<div class="tl ${cls}"><span class="t num">${esc(timeText(ms, tz))}</span><span class="dot">${STEP[ic]}</span><span class="what"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span></div>`;
     const start = pt.headBackBy - (o.walkIn || 0) * MIN;
     return `<div class="timeline">
-      ${o.leave ? row('', pt.leaveBy, 'Leave', o.leave) : ''}
-      ${row('', pt.meetAt, 'Be there', '')}
-      ${row('sun', pt.sunset, 'Sunset', '')}
-      ${row('', pt.stayUntil, 'Afterglow', '')}
-      ${row('', start, 'Head back', o.twilight ? '' : o.walkIn ? `Back at your car by ${esc(timeText(pt.headBackBy, tz))}` : '')}
+      ${o.leave ? row('leave', 'leave', pt.leaveBy, 'Leave', o.leave) : ''}
+      ${row('', 'there', pt.meetAt, 'Be there', '')}
+      ${row('sun', 'sun', pt.sunset, 'Sunset', '')}
+      ${row('glow', 'glow', pt.stayUntil, 'Afterglow', '')}
+      ${row('back', 'back', start, 'Head back', o.twilight ? '' : o.walkIn ? `Back at your car by ${esc(timeText(pt.headBackBy, tz))}` : '')}
     </div>`;
   }
 
@@ -1311,10 +1326,11 @@
     const changed = changeText(dr.scoreAtSave, mo.r);
     const better = changed && mo.r && mo.r.verdict !== 'go' && p ? nextGood(evenings(p), mo.ev) : null;
     const head = `<div class="row top"><button type="button" class="btn quiet back" data-act="close-view">‹ Back</button></div>
-      <section class="hero planhero"><h2>${esc(dr.spot.name || 'A new plan')}</h2>
-      <p class="when"><label class="dateline"><span class="sr">Date</span><span class="datetext" aria-hidden="true">${esc(dayName(dr.date, true))}, ${esc(dateText(dr.date))}</span><input type="date" id="planDate" value="${dr.date}" min="${past ? dr.date : today}" max="${addDays(today, 366)}"${past ? ' disabled' : ''}></label></p></section>`;
+      <section class="hero planhero"><p class="kicker" aria-hidden="true">${ICON.go}<span>My sunset plan</span></p>
+      <h2>${esc(dr.spot.name || 'Pick a spot')}</h2>
+      <p class="when"><label class="dateline"><span class="sr">Date</span><span class="datetext" aria-hidden="true">${esc(dayName(dr.date, true))}, ${esc(dateText(dr.date))}${past ? '' : `<span class="pen">${STEP.pen}<span>Edit</span></span>`}</span><input type="date" id="planDate" value="${dr.date}" min="${past ? dr.date : today}" max="${addDays(today, 366)}"${past ? ' disabled' : ''}></label></p></section>`;
     const coords = mo.hasPin ? `${dr.spot.lat.toFixed(5)}, ${dr.spot.lon.toFixed(5)}` : '';
-    const edit = past ? '' : `<details class="edit"${mo.hasPin && !S.view.editOpen ? '' : ' open'}><summary>${mo.hasPin ? 'Change place or times' : 'Choose the place'}</summary>
+    const edit = past ? '' : `<details class="edit"${mo.hasPin && !S.view.editOpen ? '' : ' open'}><summary>${STEP.pen}<span>${mo.hasPin ? 'Change place or times' : 'Choose the place'}</span></summary>
       <div class="box vbox"><input id="venueQ" type="search" placeholder="Find a venue by name or address" autocomplete="off" aria-label="Find a venue by name or address" value="${esc(S.view.venueQ || '')}"></div>
       <div class="results" id="venueResults" aria-live="polite"></div>
       <div class="row" data-gap>${p ? `<button type="button" class="btn" data-act="plan-pick">Places near ${esc(p.name)}</button>` : ''}<button type="button" class="btn" data-act="pin-here">Pin my location</button></div>
@@ -1332,24 +1348,29 @@
       <div class="row" data-gap><span class="sp"></span><button type="button" class="btn quiet danger" data-act="plan-del">Delete plan</button></div></details>`;
     const placeCard = `<section class="card place"><div class="map" id="map"><div class="msg" id="mapMsg">Loading the map…</div></div>${edit}</section>`;
     if (!mo.pt) return `${head}<div class="two"><div class="col"><section class="card"><p>The sun stays ${mo.times && mo.times.polar === 'day' ? 'up' : 'down'} all night here on this date.</p></section></div><div class="col">${placeCard}</div></div>`;
-    const leaveSub = dr.start ? `From ${esc(dr.start.label)} · ${mo.travel + dr.walkIn} min` : '';
+    // The time it takes to get there, door to spot: yours to change, right on the Leave step.
+    const lead = `<label class="lead"><input id="leadMin" type="number" inputmode="numeric" min="0" max="600" value="${mo.travel + dr.walkIn}" aria-label="Minutes to get there"${past ? ' disabled' : ''}> min to get there</label>`;
+    const leaveSub = `${dr.start ? `From ${esc(dr.start.label)}` : ''}${lead}`;
+    const until = mo.pt.leaveBy - now(), soon = until > 0 && until < 12 * HOUR;
+    const leaveHead = `<section class="leavehead"><p class="lh-k">Leave at</p><p class="lh-t num">${esc(timeText(mo.pt.leaveBy, tz))}</p>
+      <p class="lh-s">${soon ? `in ${until >= HOUR ? `${Math.floor(until / HOUR)} h ` : ''}${Math.round((until % HOUR) / MIN)} min · ` : ''}sunset ${esc(timeText(mo.pt.sunset, tz))}</p></section>`;
     const timesCard = `<section class="card evening">${answer}
       ${changed ? `<p class="chg" role="note">${better ? `${esc(dayName(better.date, true))} looks better.` : esc(changed)}</p>` : ''}
       ${homeNote(mo, dr, tz)}
       <div data-gap>${timeline(mo.pt, tz, { leave: leaveSub, twilight: mo.times.state === 'twilight', walkIn: dr.walkIn, own: !!dr.arriveBy })}</div>
       ${gettingHome({ pt: mo.pt, tz, walkIn: dr.walkIn, spot: mo.hasPin ? dr.spot : { name: dr.spot.name, lat: null }, date: dr.date })}</section>`;
     const sent = dr.sent, moved = sent && mo.hasPin && (sent.meetAt !== mo.pt.meetAt || sent.date !== dr.date || sent.name !== dr.spot.name);
-    const actions = mo.hasPin ? `<section class="acts planacts"><div class="row">${moved ? `<button type="button" class="btn primary" data-act="share-update">Send update</button>` : ''}
-        <a class="btn ${moved ? 'white' : 'primary'}" target="_blank" rel="noopener" href="${esc(directionsUrl(dr.spot))}">${SP.car}Directions</a>
-        <button type="button" class="btn" data-act="share-go">${SP.share}${sent ? 'Share again' : 'Share'}</button>
-        <button type="button" class="btn" data-act="calendar">Calendar</button></div></section>` : '';
+    const actions = mo.hasPin ? `<section class="acts planacts">${moved ? `<div class="row center"><button type="button" class="btn primary" data-act="share-update">Send update</button></div>` : ''}<div class="tiles">
+        <a class="tile go" target="_blank" rel="noopener" href="${esc(directionsUrl(dr.spot))}"><span class="ti">${SP.car}</span><span>Directions</span></a>
+        <button type="button" class="tile" data-act="share-go"><span class="ti">${SP.share}</span><span>${sent ? 'Share again' : 'Share'}</span></button>
+        <button type="button" class="tile" data-act="calendar"><span class="ti">${TI.cal}</span><span>Calendar</span></button></div></section>` : '';
     const items = mo.items;
     const bring = items.length ? `<section class="card bring"><div class="items chips">${items.map((it, i) => `<div class="item${it.done ? ' done' : ''}">
         <input type="checkbox" id="it${i}" data-act="tick" data-i="${i}"${it.done ? ' checked' : ''} aria-label="${esc(it.name)}">
         <label for="it${i}"><span class="n">${esc(it.name)}</span></label>${it.custom ? `<button type="button" class="x" data-act="item-del" data-i="${i}" aria-label="Remove ${esc(it.name)}">×</button>` : ''}</div>`).join('')}</div>
       <div class="additem"><input id="newItem" maxlength="40" placeholder="Add to bring" aria-label="Add your own item"><button type="button" class="btn" data-act="item-add">Add</button></div></section>` : '';
     preparePlanCard();
-    return `${head}${actions}<div class="two"><div class="col">${timesCard}</div><div class="col">${placeCard}${bring}</div></div>`;
+    return `${head}${leaveHead}${actions}<div class="two"><div class="col">${timesCard}</div><div class="col">${placeCard}${bring}</div></div>`;
   }
 
   function directionsUrl(spot) {
@@ -2211,6 +2232,7 @@
     const t = e.target;
     if (t.dataset && t.dataset.act === 'tick') return ACT.tick(t);
     if (t.id === 'anyDate') { if (/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { const date = t.value, pid = t.dataset.place; t.value = ''; if (S.sheet && S.sheet.kind === 'day') { S.sheet.date = date; drawSheet(true); } else openSheet({ kind: 'day', placeId: pid || S.current, date }); } return; }
+    if (t.id === 'leadMin') { const dr = planDraft(), v = Math.round(Number(t.value)); if (dr && Number.isFinite(v) && v >= 0) { keepFields(); dr.travelMin = Math.max(0, v - (dr.walkIn || 0)); if ($('#travelMin')) $('#travelMin').value = dr.travelMin; autosave(); renderSoon(); } return; }
     if (t.id === 'planDate') { const dr = planDraft(); if (dr && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) { keepFields(); dr.date = t.value; dr.arriveBy = null; dr.scoreAtSave = null; if ($('#arriveBy')) $('#arriveBy').value = ''; autosave(); renderSoon(); } return; }
     if (PLAN_FIELDS.includes(t.id)) { keepFields(); autosave(); renderSoon(); }
     if (t.id === 'coords') {

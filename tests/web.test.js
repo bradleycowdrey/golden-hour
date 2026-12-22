@@ -280,7 +280,8 @@ const server = http.createServer((req, res) => {
     check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight' && (await text(page, CUR + '.hero .reason')).trim() === r.reason, 'the answer and its reason are the core’s for the same forecast');
     const pickT = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, OSM[0].lon), OSM[0].lat, OSM[0].lon);   // the place on top: its own times, as its plan shows
     check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(pickT.sunset)} · be there by ${fmt(pickT.bestStart - 20 * MIN)}`, 'one time: sunset, and be there by 20 minutes before the best light');
-    check(/^Leave by \d+:\d\d pm$/.test(norm(await text(page, CUR + '.pick .leave')).trim()), 'the place on top says when to leave, and nothing more');
+    const steps = norm(await text(page, CUR + '.todayev'));
+    check(['Leave', 'Be there', 'Sunset', 'Afterglow', 'Head back'].every((w) => steps.includes(w)) && steps.includes(fmt(pickT.sunset)) && /\d+ min to get there/.test(steps), 'under the week, the evening step by step: leave, be there, sunset, afterglow, head back');
     check(/Parking nearby/.test(await text(page, CUR + '.pick .srow')) && !/oilet/.test(await text(page, CUR + '.pick')) && await page.locator(CUR + '.pick .btn').count() === 1, 'with parking on its row, and one button');
     check(norm(await text(page, CUR + '.daily')).trim().split(/\s+/).every((w) => /^(Today|Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/.test(w)), 'the week is the days and their pictures: no numbers, words or buttons');
     check(await page.locator(CUR + '.daily .eyebrow, .page[aria-current="true"] .moreplaces, .page[aria-current="true"] .eyebrow').count() === 0, 'no section labels on Today');
@@ -347,7 +348,7 @@ const server = http.createServer((req, res) => {
     const spotTimes = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, spot.lon), spot.lat, spot.lon);
     await page.click(CUR + '.pick [data-act="plan-new"]');                                       // tap 1
     await openEdit(page);
-    check(await page.inputValue('#spotName') === 'Inspiration Point' && (await text(page, '.planhero h2')).trim() === 'Inspiration Point', 'Plan this evening opens a plan with the place filled in');
+    check(await page.inputValue('#spotName') === 'Inspiration Point' && (await text(page, '.planhero h2')).trim() === 'Inspiration Point' && /My sunset plan/.test(await text(page, '.planhero')), 'Plan this evening opens a plan with the place filled in');
     check(await page.evaluate(() => window.__gh.S.plans.length) === 1, 'and the plan is saved at once, with no Save button');
     check(await page.locator('[data-act="plan-save"]').count() === 0 && await page.locator('[data-act="share-go"]').isVisible(), 'Share is there straight away');
     check(await page.locator('#bar').isVisible() && await page.locator('#bar .barbtn[aria-current="page"]').innerText() === 'Plans', 'the bar is still there, on Plans');
@@ -356,7 +357,8 @@ const server = http.createServer((req, res) => {
     check(tl.includes(`${fmt(meet)}`) && tl.includes('Be there') && tl.includes(`${fmt(spotTimes.sunset)}`), 'the times are for the venue itself');
     check(tl.includes(`${fmt(startBack)}`) && tl.includes('Head back') && tl.includes(`Back at your car by ${fmt(spotTimes.lastLight)}`), `Head back is last light minus the 5-minute walk (${fmt(startBack)})`);
     check(await page.locator('.planhero').count() === 1 && await page.locator('.screen .eyebrow').count() === 0, 'the plan has no section labels');
-    check(await page.locator('.planacts .btn').count() === 3 && await page.locator('.planacts .btn.primary').innerText() === 'Directions', 'three actions, Directions first');
+    check(await page.locator('.planacts .tile').count() === 3 && (await page.locator('.planacts .tile').first().innerText()).trim() === 'Directions' && await page.locator('.planacts .tile.go').count() === 1, 'three actions as tiles, Directions first and gold');
+    check(/My sunset plan/.test(await text(page, '.planhero')) && await page.locator('.planhero .pen').isVisible(), 'the plan says what it is, and the date has an Edit mark');
     const sms = await page.locator('.home a.btn').evaluateAll((els) => els.map((e) => [e.textContent.trim(), decodeURIComponent(e.getAttribute('href'))]));
     check(sms.length === 2 && sms[0][0] === 'Text a friend' && /^sms:/.test(sms[0][1]) && sms[0][1].includes('Inspiration Point') && norm(sms[0][1]).includes(`starting back by ${fmt(startBack)}`) && sms[0][1].includes('I’ll message when I’m home'), '“Text a friend” opens a message with the place, the times and “I’ll message when I’m home”');
     check(sms[1][0] === 'I’m home' && /Home safe/.test(sms[1][1]), 'and “I’m home” opens the second message');
@@ -390,7 +392,14 @@ const server = http.createServer((req, res) => {
     check(await page.locator('[data-act="share-update"]').count() === 0, 'once sent, there is nothing left to update');
     // Travel time and home-by.
     await page.fill('#travelMin', '45'); await page.locator('#travelMin').dispatchEvent('change');
-    check(/· 50 min/.test(await text(page, '.timeline .tl:first-child')), 'a travel time you set is used for Leave (45 min drive and the 5 min walk)');
+    check(await page.inputValue('#leadMin') === '50', 'a travel time you set is used for Leave (45 min drive and the 5 min walk)');
+    // The time to get there, changed right on the Leave step.
+    const leaveAt = norm(await text(page, '.timeline .tl:first-child .t'));
+    await page.fill('#leadMin', '80'); await page.locator('#leadMin').dispatchEvent('change');
+    await page.waitForFunction((before) => document.querySelector('.timeline .tl:first-child .t').textContent.replace(/\s+/g, ' ') !== before, leaveAt);
+    check(await page.inputValue('#travelMin') === '75' && await page.inputValue('#leadMin') === '80', 'the time to get there can be set on the Leave step itself, and Leave moves 30 minutes earlier');
+    await page.fill('#leadMin', '50'); await page.locator('#leadMin').dispatchEvent('change');
+    await page.waitForFunction(() => document.querySelector('#leadMin').value === '50');
     await page.fill('#homeBy', '19:00'); await page.locator('#homeBy').dispatchEvent('change');
     check(/To be home by 7:00 pm, head back at/.test(norm(await text(page, '.evening'))), 'a home-by time that doesn’t fit says when to head back');
     await page.fill('#homeBy', '23:00'); await page.locator('#homeBy').dispatchEvent('change');
@@ -711,15 +720,18 @@ const server = http.createServer((req, res) => {
     await page.reload();
     await page.waitForSelector('#howWasIt', { timeout: 15000 });
     check(/last night’s sunset in Denver/.test(await text(page, '#howWasIt')) && !/GitHub/.test(await text(page, '#howWasIt')), 'the next morning it asks about last night, with no mention of GitHub');
-    await page.click('#howWasIt [data-act="rate-later"]');
+    check(await page.locator('#howWasIt [data-act="rate-later"]').count() === 0 && !/Not now|Later|Nothing|Dull/.test(await text(page, '#howWasIt')), 'no “Not now”, and no unkind words');
+    const spill = await page.evaluate(() => [...document.querySelectorAll('#howWasIt .rate button')].filter((b) => b.scrollWidth > b.clientWidth + 1 || [...b.children].some((c) => c.scrollWidth > c.clientWidth + 1)).length);
+    check(spill === 0, 'each of the five words fits inside its button');
+    await page.click('#howWasIt [data-act="rate"][data-v="0"]');
     await page.waitForSelector('#howWasIt', { state: 'detached' });
     await page.reload();
     await page.waitForSelector(CUR + '.hero .ans', { timeout: 15000 });
     await page.waitForTimeout(400);
-    check(await page.locator('#howWasIt').count() === 0, '“Not now” puts it away for good');
+    check(await page.locator('#howWasIt').count() === 0, '“I missed it” puts it away for good');
     await page.click(CUR + '[data-act="settings"]');
     await page.click('#sheet [data-act="settings-page"][data-page="log"]');
-    check(/No evenings rated yet/.test(await text(page, '#sheet')), 'the sunset log, and sending it to GitHub, live in Settings');
+    check(/Your rated sunsets will appear here/.test(await text(page, '#sheet')), 'the sunset log, and sending it to GitHub, live in Settings');
     await context.close();
   }
 
