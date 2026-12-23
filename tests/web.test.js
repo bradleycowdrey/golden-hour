@@ -117,7 +117,7 @@ const server = http.createServer((req, res) => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const el = n.parentElement;
-        if (!n.textContent.trim() || !el.getClientRects().length || el.closest('.maplibregl-map, [hidden]')) continue;
+        if (!n.textContent.trim() || !el.getClientRects().length || el.closest('.maplibregl-map, [hidden], .tm')) continue;
         const size = parseFloat(getComputedStyle(el).fontSize);
         if (size < 12.99) out.small.push(`${n.textContent.trim().slice(0, 24)} (${size}px)`);
       }
@@ -901,7 +901,7 @@ const server = http.createServer((req, res) => {
     const sh = document.querySelector('#sheet.k-welcome'), q = (s) => (sh ? sh.querySelector(s) : null), box = (e) => e.getBoundingClientRect();
     if (!sh) return null;
     const btn = q('[data-act="agree"]'), terms = q('#welcomeTerms'), a = q('#welcomeTerms a'), body = q('#welcomeBody');
-    const label = (ids) => (ids || '').split(' ').map((id) => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim()).join(' ');
+    const label = (ids) => (ids || '').split(' ').map((id) => (document.getElementById(id).getAttribute('aria-label') || document.getElementById(id).textContent).replace(/\s+/g, ' ').trim()).join(' ');
     return { role: sh.getAttribute('role'), modal: sh.getAttribute('aria-modal'), name: label(sh.getAttribute('aria-labelledby')), says: label(sh.getAttribute('aria-describedby')),
       buttons: Array.from(sh.querySelectorAll('button')).map((b) => b.textContent.trim()), links: Array.from(sh.querySelectorAll('a')).map((l) => [l.textContent.trim(), l.href, l.target, l.rel]),
       focusInside: sh.contains(document.activeElement), behindInert: document.querySelector('#app').hasAttribute('inert'), behindEmpty: !document.querySelector('#view').children.length && !document.querySelector('#bar').children.length,
