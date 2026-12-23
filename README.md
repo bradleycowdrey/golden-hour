@@ -13,7 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.2.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.3.
+
+New in 0.13.3: the ™ beside the Golden Hour name wherever the app shows it (the header, the welcome, a shared plan, the share picture and Settings).
 
 New in 0.13.2: the family header (the Golden Hour icon and name) and footer; "Tonight's sunset" above the score so a first look makes sense; the evening step by step under the week (leave, be there, sunset, afterglow, head back); a plan screen that opens with "My sunset plan", the leave time large, three action tiles and a timeline of icons, with the date marked Edit and the time to get there editable on the Leave step; and How was it? with five short, kind words and no Not now.
 

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const G = window.GH;
-  const VERSION = '0.13.2';
+  const VERSION = '0.13.3';
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -1055,7 +1055,7 @@
   function pageHtml(p) {
     const d = DATA[p.id] || {}, evs = evenings(p), f = focusDay(p, evs), ev = evs[f], r = ev.rating;
     // The app's own name and icon on top, as on every app of the family; then the place and the date.
-    const head = `<div class="htop"><span class="brand"><img class="mark" src="icon.png" alt="" width="28" height="28"><b>Golden Hour</b></span><span class="sp"></span>
+    const head = `<div class="htop"><span class="brand"><img class="mark" src="icon.png" alt="" width="28" height="28"><b>Golden Hour<sup class="tm" aria-hidden="true">™</sup></b></span><span class="sp"></span>
       ${r ? `<button type="button" class="circle heroshare" data-act="share-today" aria-label="Share ${esc(whenWord(ev))}’s sunset">${SP.share}</button>` : ''}<button type="button" class="circle herogear" data-act="settings" aria-label="Settings">${BAR.gear}</button></div>
       <div class="hplace"><h2>${esc(p.name)}${p.sample ? ' <span class="tag">Sample</span>' : ''}</h2>
       <p class="when">${esc(dayName(ev.date, true))}, ${esc(dateText(ev.date))}${p.region ? ` · ${esc(p.region.split(', ')[0])}` : ''}</p></div>`;
@@ -1119,7 +1119,7 @@
   }
   function statusHtml() {
     const p = place(), d = (p && DATA[p.id]) || {};
-    const facts = [`Golden Hour ${VERSION}`, navigator.onLine ? 'Online' : 'Offline', db.isBlocked() ? 'Storage is blocked in this browser mode' : 'Storage is working',
+    const facts = [`Golden Hour™ ${VERSION}`, navigator.onLine ? 'Online' : 'Offline', db.isBlocked() ? 'Storage is blocked in this browser mode' : 'Storage is working',
       `${budget(0)} of ${CEILING} forecast requests used today`, p ? `${p.name}: forecast ${d.fc ? `from ${d.source === 'sample' ? 'the sample' : ago(d.fetchedAt)}` : 'not loaded'}${d.error ? ` (${d.error})` : ''}; places ${allSpots(p) ? 'loaded' : d.spots === 'error' ? 'failed' : 'not loaded'}` : ''];
     const rows = STATUS.map((s) => `<li class="${s.ok ? 'ok' : 'bad'}"><span><b>${esc(s.what)}</b>: ${s.ok ? '' : 'failed, '}${esc(s.detail)}<br><span class="small muted">${esc(new Intl.DateTimeFormat(navigator.language || 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(s.at))}${s.ms != null ? ` · took ${(s.ms / 1000).toFixed(1)} s` : ''}</span></span></li>`).join('');
     return `<section class="card"><p class="eyebrow">Now</p><ul class="facts">${facts.filter(Boolean).map((f) => `<li><span>${esc(f)}</span></li>`).join('')}</ul></section>
@@ -1383,7 +1383,7 @@
   function sharedView() {
     const v = S.view;
     setSky(v.live || null, null, 'shared');
-    if (!v.plan) return `<section class="card"><p class="eyebrow">Golden Hour</p><p>This plan link is incomplete. Ask for it again.</p><div class="row" data-gap><a class="btn" href="./">Open Golden Hour</a></div></section>`;
+    if (!v.plan) return `<section class="card"><p class="eyebrow">Golden Hour™</p><p>This plan link is incomplete. Ask for it again.</p><div class="row" data-gap><a class="btn" href="./">Open Golden Hour</a></div></section>`;
     const pl = v.plan, tz = tzOr(pl.tz), [y, m, d] = ymd(pl.date);
     const times = G.eveningTimes(G.solarNoonGuess(y, m + 1, d, pl.spot.lon), pl.spot.lat, pl.spot.lon);
     const groups = new Map();
@@ -1393,7 +1393,8 @@
     const dropped = live && pl.scoreAtSave != null && pl.scoreAtSave >= 3.5 && live.verdict !== 'go';
     const scoreLine = live ? `<p class="planans v ${live.verdict}">${icon(live)}<b>${answerShort(live)}</b></p><p class="small">${esc(live.reason)}</p>`
       : pl.scoreAtSave != null ? `<p class="small muted">${G.answerOf(pl.scoreAtSave) === 'go' ? 'It looked good' : G.answerOf(pl.scoreAtSave) === 'maybe' ? 'It looked possible' : 'It didn’t look promising'} when this plan was made.</p>` : '';
-    return `<section class="hero"><p class="when">${esc(dayName(pl.date, true))} ${esc(dateText(pl.date))}</p><h2>${esc(pl.spot.name || 'Sunset')}</h2><p class="tagline">A sunset plan, shared with you</p></section>
+    return `<div class="htop"><span class="brand"><img class="mark" src="icon.png" alt="" width="28" height="28"><b>Golden Hour<sup class="tm" aria-hidden="true">™</sup></b></span></div>
+      <section class="hero"><p class="when">${esc(dayName(pl.date, true))} ${esc(dateText(pl.date))}</p><h2>${esc(pl.spot.name || 'Sunset')}</h2><p class="tagline">A sunset plan, shared with you</p></section>
       ${pl.changed ? `<div class="warn chgd" role="note">${ICON.warn}<span>Changed: ${esc(pl.changed)}.</span></div>` : ''}
       ${dropped ? `<div class="warn" role="note">${ICON.warn}<span>The forecast has dropped since this plan was made. Check with whoever sent you this.</span></div>` : ''}
       <div class="two"><div class="col">
@@ -1738,7 +1739,7 @@
       return y + shown.length * size * 1.18;
     };
     paint(text, g, W, H);
-    g.globalAlpha = 0.9; g.font = font(600, 40); g.fillText('Golden Hour', W / 2, H - 120); g.font = font(400, 32); g.fillText(appUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), W / 2, H - 70);
+    g.globalAlpha = 0.9; g.font = font(600, 40); g.fillText('Golden Hour™', W / 2, H - 120); g.font = font(400, 32); g.fillText(appUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), W / 2, H - 70);
     const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
     return blob ? new File([blob], `golden-hour-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'sunset'}.png`, { type: 'image/png' }) : null;
   }
@@ -2305,7 +2306,7 @@
     return `<div class="sheet k-welcome" id="sheet" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeText welcomeTerms" tabindex="-1">
       <div class="wbody" id="welcomeBody" tabindex="-1">
         <img class="wicon" src="icon.svg" width="72" height="72" alt="">
-        <h2 id="welcomeTitle">Welcome to Golden Hour</h2>
+        <h2 id="welcomeTitle" aria-label="Welcome to Golden Hour">Welcome to Golden Hour<sup class="tm" aria-hidden="true">™</sup></h2>
         <ul id="welcomeText">
           ${line(use('sunset'), 'Forecasts and ratings can be wrong. So can travel times and places.')}
           ${line(ICON.warn, '<b>Golden Hour is not a safety tool.</b> Getting there and home, including after dark, is up to you.')}

@@ -1129,3 +1129,5 @@ button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webki
 .planacts .tile.go { background: #F7B865; }
 /* A soft shade behind the week (no border, no label), so the day names read over the brightest sky. */
 .daily { padding: 4px 6px; border-radius: var(--radius); background: rgba(12,8,20,.42); }
+/* The trademark mark beside the app's name. */
+.tm { position: relative; top: -.15em; margin-left: 1px; font-size: .55em; font-weight: 600; vertical-align: super; line-height: 0; }
