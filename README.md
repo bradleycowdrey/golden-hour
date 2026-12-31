@@ -104,6 +104,19 @@ schedules notifications on the phone. It has no widget or calendar feed yet; tho
 The upload needs three repository secrets (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`) and
 an app in App Store Connect with the bundle ID `com.bradcowdrey.goldenhour`.
 
+## Mac
+
+`mac/` holds the Mac app, made the same way: the web app in a window of its own, loading the published site (macOS 14 or
+later, Apple silicon and Intel). It adds what a Mac app should have: menus with shortcuts (Today ⌘1, Plans ⌘2, Places ⌘3,
+Settings ⌘,), "Use my location" through the Mac's own Location Services, Add to calendar through the Calendar app, Remind me
+on a plan as notifications the Mac keeps itself, and a title bar in the evening's colours. Links that leave the site open in their own apps. It runs in the App Store's
+sandbox, with access to the network and, if you allow it, your location. It has no widget yet.
+
+`.github/workflows/mac-appstore.yml` builds it, runs its unit tests and walks the real app on every change to `mac/`, and
+on `main` uploads it to App Store Connect as the macOS version of the iPhone app's record (bundle ID
+`com.bradcowdrey.goldenhour`), with the same three secrets. It never submits a version for review.
+`node scripts/make-mac-icon.mjs` draws its icon from `web/icon.svg`.
+
 ## App Store
 
 `appstore/metadata.json` is the App Store listing: text, keywords, review notes, category, age rating and which
@@ -118,6 +131,9 @@ on the Cowdrey family's standard ([cowdrey-one `design/app-store/README.md`](htt
 real captures of the app on the tests' stand-in Denver evening, framed by `design/app-store/store-frame.mjs`. Make them
 again with `scripts/build-web.sh && node tests/app-store-screens.mjs`; the Tests workflow does the same on every run
 and keeps them as its `app-store-screenshots` artifact. The App Store listing workflow uploads them. The app is for iPhone only, so there is no iPad set.
+
+The Mac's are `mac-1-tonight.png` to `mac-4-tomorrow.png` (2880 × 1800), on the same template:
+`scripts/build-web.sh && node tests/app-store-mac.mjs`.
 
 ## Android
 

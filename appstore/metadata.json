@@ -20,6 +20,14 @@
       "iphone-6-tomorrow.png"
     ]
   },
+  "screenshotsMac": {
+    "APP_DESKTOP": [
+      "mac-1-tonight.png",
+      "mac-2-plan.png",
+      "mac-3-places.png",
+      "mac-4-tomorrow.png"
+    ]
+  },
   "primaryCategory": "WEATHER",
   "secondaryCategory": "TRAVEL",
   "ageRating": {
@@ -45,5 +53,10 @@
     "ageAssurance": false,
     "unrestrictedWebAccess": false,
     "userGeneratedContent": false
+  },
+  "mac": {
+    "promotionalText": "Which evenings are worth it, and a plan for the ones that are. Every coming sunset rated from 0 to 5, with where to watch from and when to leave.",
+    "description": "Golden Hour rates every coming sunset from 0.0 to 5.0 for the places you care about, says which evenings to go, and on the good ones plans the outing: where to watch from, when to leave, and when to head home.\n\nIS TONIGHT WORTH IT?\n• One answer at the top: go tonight, or the next evening that looks promising\n• The score, the reason in plain words, and when to be there\n• The evenings ahead side by side; click one for its light, hour by hour\n\nWHERE TO WATCH FROM\n• Viewpoints, parks, summits and places to eat with a view, from OpenStreetMap\n• Filters for parking and a short walk\n• Your own spots, saved with your places\n\nA PLAN FOR THE EVENING\n• When to leave, be there, and head back so the walk is done before dark\n• Any date up to a year ahead has exact sunset, golden hour and blue hour times\n• Share the plan, or add it to Calendar with a reminder\n\nON YOUR MAC\n• A window of its own, with a title bar in the evening's colours\n• Reminders before you leave and when to head back, if you turn them on\n• Menus and shortcuts for Today, Plans, Places and Settings\n• Use my location, only if you choose it\n• Opens without a connection once it has been opened online, with your saved plans\n\nPRIVATE BY DESIGN\nNo account, no ads, no tracking. Your places and plans stay on your Mac. Only coordinates and what you search for are sent, to get the forecast and the places.\n\nA forecast is not a promise, and Golden Hour is not a safety tool.\n\nFree and open source, made by Bradley Cowdrey. Weather by Open-Meteo.com, maps by OpenFreeMap, places from OpenStreetMap contributors and GeoNames.",
+    "reviewNotes": "Golden Hour rates coming sunsets and plans an evening out to watch one. It is free, with no account, login, in-app purchases, ads, analytics or tracking. No demo account is needed. This is the Mac version of the iPhone app (universal purchase).\n\nFIRST LAUNCH\nA welcome sheet says that forecasts can be wrong and links to the Terms (bradcowdrey.com/legal). Click Continue. The app opens on a sample place; choose File > Add a Place (Command-N) and search for any city, or choose Use my location, which shows the macOS location prompt. If location is not allowed, everything else works.\n\nMAIN FEATURES\nToday (Command-1) shows tonight's score and the evenings ahead. Plan this evening makes a plan with times, directions, sharing and Calendar. Plans (Command-2) lists saved plans, Places (Command-3) your places. Settings is Command-comma.\n\nNOTIFICATIONS (OFF BY DEFAULT)\nRemind me on a plan sets two local notifications: before it is time to leave, and when to head back. macOS asks for permission at that moment, never at launch. There is no push server.\n\nHOW IT IS BUILT\nThe interface is our own web app, shown in a WebKit view from our own site (bradleycowdrey.github.io/golden-hour). The Mac app adds native menus and shortcuts, local notifications, Core Location, a calendar file opened in Calendar, the system share menu and native dialogs. Links that leave the site open in other apps. An internet connection is needed the first time.\n\nDATA SOURCES (no keys, accounts or payments)\nOpen-Meteo (forecast, air quality, city search), OpenStreetMap through Overpass, Photon and OpenFreeMap (places, venue search, map tiles), and GeoNames. Only coordinates and searches are sent; the developer runs no server that receives or stores data."
   }
 }
