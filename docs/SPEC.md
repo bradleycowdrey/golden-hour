@@ -672,7 +672,7 @@ button.
 | First open, or the Terms have a newer version than the one agreed to | The welcome sheet, over an empty app: "Welcome to Golden Hour"; that forecasts and ratings can be wrong; that Golden Hour is not a safety tool; that location is used only if you choose it; "By continuing, you agree to the Terms of Use and Privacy" (a link to bradcowdrey.com/legal that opens outside the app); and one button, Continue. It is a modal dialog with no close button: Escape, Back and a tap outside do nothing, and the keyboard's focus stays inside it. Until Continue, nothing is fetched from any other service, and a link that was opened (`#l=`, `#s=`, `#p=`) waits in the address and opens afterwards |
 | First run | A bundled sample city's page labelled "Sample", with "Add a place", which opens search and "Use my location" |
 | Location refused | "Search for a place instead." Nothing else changes |
-| Loading | Card skeletons on the sky |
+| Loading | Ghost shapes of the answer and the week, exactly where the real ones will stand, brightening and dimming in a slow wave (still when motion is reduced). The day names are real. The pages either side are fetched ahead, so a swipe rarely shows this |
 | Offline | Cached forecast with "Updated 2 h ago". Saved plans open with a saved map image |
 | Forecast older than 3 hours | The score greyed, with "Out of date. Reconnect to refresh" |
 | Forecast request failed | The last cached score, or "Couldn't reach the forecast. Try again" |
@@ -794,8 +794,8 @@ not earn less than 1 per location **(verify)**. The budget below assumes they do
 
 - About 6 call-weights per place per refresh.
 - The place on screen refreshes while the app is open, every 30 minutes, and on return to the tab
-  (`visibilitychange`) when its cache is older than 30 minutes. Other saved places refresh when
-  selected, or for Compare when older than 3 hours. Weather models update hourly at best, so faster
+  (`visibilitychange`) when its cache is older than 30 minutes. The pages either side of it are
+  fetched once, ready to swipe to. Other saved places refresh when selected, or for Compare when older than 3 hours. Weather models update hourly at best, so faster
   polling returns the same numbers. There is no background refresh on the web.
 - Per-device ceiling: 300 call-weights a day, not counting normals. Normals are fetched one place
   at a time, at most one a minute.
