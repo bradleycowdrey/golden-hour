@@ -52,7 +52,8 @@
     "parentalControls": false,
     "ageAssurance": false,
     "unrestrictedWebAccess": false,
-    "userGeneratedContent": false
+    "userGeneratedContent": false,
+    "socialMedia": false
   },
   "mac": {
     "promotionalText": "Which evenings are worth it, and a plan for the ones that are. Every coming sunset rated from 0 to 5, with where to watch from and when to leave.",
