@@ -1900,7 +1900,7 @@
     const pl = S.plans.find((x) => x.id === id), dr = planDraft();
     if (pl) { pl.remind = false; db.put('plans', pl); }
     if (dr && dr.id === id) { keepFields(); dr.remind = false; render(); }
-    toast('Notifications are off. Turn them on for Golden Hour in the Settings app.');
+    toast('Notifications are off. Turn them on for Golden Hour in Settings.');
   }
   if (window.goldenHourApp) window.goldenHourApp.answer = reminderAnswer;
   /** A plan opened and left with nothing in it is not kept. */
