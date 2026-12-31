@@ -1081,6 +1081,9 @@ button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webki
 .leavehead .lh-k { font-size: 14px; font-weight: 600; color: var(--t85); }
 .leavehead .lh-t { font-size: 52px; font-weight: 300; line-height: 1.05; letter-spacing: -.03em; color: #fff; }
 .leavehead .lh-s { margin-top: 4px; font-size: 15px; color: var(--t85); }
+.leavehead .remind { margin-top: 8px; text-shadow: none; }
+.leavehead .remind svg { margin-right: 6px; vertical-align: -3px; }
+.leavehead .remind[aria-pressed="true"] { color: var(--amber); }
 .planacts .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .planacts .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 10px 4px; border: 0; border-radius: var(--radius); background: var(--card); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; transition: transform .12s ease; }
 .planacts .tile:active { transform: scale(.97); }

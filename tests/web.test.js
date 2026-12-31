@@ -52,6 +52,7 @@ const server = http.createServer((req, res) => {
       permissions: ['clipboard-read', 'clipboard-write'].concat(o.geo ? ['geolocation'] : []), geolocation: o.geo || undefined, deviceScaleFactor: 1 });
     const requests = [];   // everything this context asks for, from anywhere
     context.on('request', (r) => requests.push(r.url()));
+    if (o.native) await context.addInitScript(() => { window.__msgs = []; window.goldenHourApp = { reminders: true }; window.webkit = { messageHandlers: { goldenHour: { postMessage: (m) => window.__msgs.push(m) } } }; });
     if (!o.context) {
       // The Terms are already agreed to, as for someone who has opened the app before; `welcome` leaves the sheet to show.
       if (!o.welcome) await context.addInitScript(agree, AGREED);
@@ -1049,6 +1050,40 @@ const server = http.createServer((req, res) => {
       check(net.calls.length > before || what === 'a shared place to watch from', `${what}: only then is anything fetched`);
       await context.close();
     }
+  }
+
+  // ---------- 14b. Reminders, in the iPhone app ----------
+  {
+    reset();
+    const { page, context } = await open({ native: true, time: GO });
+    await addPlace(page, 'Denv');
+    await page.waitForSelector(CUR + '.pick [data-act="plan-new"]');
+    await page.click(CUR + '.pick [data-act="plan-new"]');
+    const msgs = () => page.evaluate(() => window.__msgs.filter((m) => m.type === 'remind'));
+    const button = page.locator('[data-act="remind"]');
+    check((await button.innerText()).trim() === 'Remind me' && (await msgs()).length === 0, 'in the iPhone app a plan offers Remind me, and asks for nothing by itself');
+    await layout(page, 'a plan with Remind me (phone)');
+    await button.click();
+    const pl = await page.evaluate(() => window.__gh.S.plans[0]), on = await msgs();
+    check(on.length === 1 && on[0].id === pl.id && on[0].items.length === 2 && on[0].items[0].at === pl.times.leaveBy - 30 * MIN && on[0].items[1].at === pl.times.headBackBy - pl.walkIn * MIN, 'Remind me asks the phone for two: half an hour before you leave, and when to head back');
+    check((await button.innerText()).trim() === 'Reminder on' && await button.getAttribute('aria-pressed') === 'true' && pl.remind === true, 'the button says it is on, and the plan keeps it');
+    await shot(page, 'phone-plan-remind');
+    await page.fill('#leadMin', '80'); await page.locator('#leadMin').dispatchEvent('change');
+    const moved = (await msgs()).slice(-1)[0], later = await page.evaluate(() => window.__gh.S.plans[0].times.leaveBy);
+    check(later < pl.times.leaveBy && moved.items[0].at === later - 30 * MIN, 'changing the times moves the reminders');
+    await button.click();
+    check((await msgs()).slice(-1)[0].items.length === 0 && (await button.innerText()).trim() === 'Remind me', 'tapping again turns them off');
+    await button.click();
+    await page.evaluate((id) => window.goldenHourApp.answer(id, false), pl.id);
+    check((await button.innerText()).trim() === 'Remind me' && await page.evaluate(() => window.__gh.S.plans[0].remind) === false, 'refused by the phone, the plan does not claim it will remind you');
+    await context.close();
+    const web = await open({ time: GO });
+    await addPlace(web.page, 'Denv');
+    await web.page.waitForSelector(CUR + '.pick [data-act="plan-new"]');
+    await web.page.click(CUR + '.pick [data-act="plan-new"]');
+    await web.page.waitForSelector('.leavehead');
+    check(await web.page.locator('[data-act="remind"]').count() === 0, 'on the web, where nothing could remind you, it is not offered');
+    await web.context.close();
   }
 
   // ---------- 15. The build ----------

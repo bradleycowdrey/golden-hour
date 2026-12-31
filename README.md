@@ -13,7 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.13.3.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.14.0.
+
+New in 0.14.0: Remind me, on a plan in the iPhone app: a notification half an hour before you leave, and another when it's time to head back.
 
 New in 0.13.3: the ™ beside the Golden Hour name wherever the app shows it (the header, the welcome, a shared plan, the share picture and Settings).
 
@@ -95,8 +97,8 @@ it by hand. Bump `VERSION` and rebuild to release.
 
 `ios/` holds a first iPhone app: the web app in a full-screen web view, loading the published site, which
 keeps it working offline once opened. It opens in portrait and, once the first page has loaded and its opening
-has played, turns to landscape with the phone (never upside down). Links that leave the site open in their own apps. It has no widget,
-notifications or calendar feed yet; those need native code.
+has played, turns to landscape with the phone (never upside down). Links that leave the site open in their own apps. Remind me on a plan
+schedules notifications on the phone. It has no widget or calendar feed yet; those need native code.
 
 `.github/workflows/ios-testflight.yml` compiles it on every change and uploads it to TestFlight from `main`.
 The upload needs three repository secrets (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`) and
@@ -115,14 +117,20 @@ on `main` uploads it to App Store Connect as the macOS version of the iPhone app
 `com.bradcowdrey.goldenhour`), with the same three secrets. It never submits a version for review.
 `node scripts/make-mac-icon.mjs` draws its icon from `web/icon.svg`.
 
+## App Store
+
+`appstore/metadata.json` is the App Store listing: text, keywords, review notes, category, age rating and which
+screenshots to use. Actions, **App Store listing** fills in App Store Connect from it with the newest build, and
+submits it for review only when `submit` is ticked. **App Store status** says where everything stands. The one part
+Apple has no API for is App Privacy; its answers are in [appstore/README.md](appstore/README.md).
+
 ## App Store screenshots
 
 `docs/app-store/iphone-1-tonight.png` to `iphone-6-tomorrow.png` are the iPhone 6.9" App Store screenshots (1320 × 2868),
 on the Cowdrey family's standard ([cowdrey-one `design/app-store/README.md`](https://github.com/bradleycowdrey/cowdrey-one/blob/main/design/app-store/README.md)):
 real captures of the app on the tests' stand-in Denver evening, framed by `design/app-store/store-frame.mjs`. Make them
 again with `scripts/build-web.sh && node tests/app-store-screens.mjs`; the Tests workflow does the same on every run
-and keeps them as its `app-store-screenshots` artifact. Nothing uploads them: add them on the app's page in App Store
-Connect (iPhone 6.9" Display). The app is for iPhone only, so there is no iPad set.
+and keeps them as its `app-store-screenshots` artifact. The App Store listing workflow uploads them. The app is for iPhone only, so there is no iPad set.
 
 The Mac's are `mac-1-tonight.png` to `mac-4-tomorrow.png` (2880 × 1800), on the same template:
 `scripts/build-web.sh && node tests/app-store-mac.mjs`.
