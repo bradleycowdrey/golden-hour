@@ -741,6 +741,7 @@
   // ---------- The tiles: every input to the score, each with its own graphic, as in Two Degrees ----------
   const TI = {
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.500V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.500" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     colour: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M6 17a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 4v3M4.500 9.500l2 2M19.500 9.500l-2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     cloud: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.600-9.960A6 6 0 0 1 18 10.500 4.300 4.300 0 0 1 17.500 19z" fill="currentColor"/></svg>',
@@ -1353,7 +1354,8 @@
     const leaveSub = `${dr.start ? `From ${esc(dr.start.label)}` : ''}${lead}`;
     const until = mo.pt.leaveBy - now(), soon = until > 0 && until < 12 * HOUR;
     const leaveHead = `<section class="leavehead"><p class="lh-k">Leave at</p><p class="lh-t num">${esc(timeText(mo.pt.leaveBy, tz))}</p>
-      <p class="lh-s">${soon ? `in ${until >= HOUR ? `${Math.floor(until / HOUR)} h ` : ''}${Math.round((until % HOUR) / MIN)} min · ` : ''}sunset ${esc(timeText(mo.pt.sunset, tz))}</p></section>`;
+      <p class="lh-s">${soon ? `in ${until >= HOUR ? `${Math.floor(until / HOUR)} h ` : ''}${Math.round((until % HOUR) / MIN)} min · ` : ''}sunset ${esc(timeText(mo.pt.sunset, tz))}</p>
+      ${canRemind() && mo.hasPin && until > 0 ? `<button type="button" class="btn quiet remind" data-act="remind" aria-pressed="${!!dr.remind}">${TI.bell}${dr.remind ? 'Reminder on' : 'Remind me'}</button>` : ''}</section>`;
     const timesCard = `<section class="card evening">${answer}
       ${changed ? `<p class="chg" role="note">${better ? `${esc(dayName(better.date, true))} looks better.` : esc(changed)}</p>` : ''}
       ${homeNote(mo, dr, tz)}
@@ -1857,7 +1859,7 @@
     const mo = model || planModel(dr);
     return { id: dr.id, v: 2, placeId: dr.placeId, tz: mo.tz, spot: { ...dr.spot }, date: dr.date, walkIn: dr.walkIn, travel: mo.travel, buffer: mo.buffer, start: dr.start, times: mo.pt,
       items: mo.items.map((i) => ({ ...i, isNew: false })), scoreAtSave: dr.scoreAtSave == null ? (mo.r ? mo.r.score : null) : dr.scoreAtSave, mapImage: dr.mapImage, createdAt: dr.createdAt || now(),
-      arriveBy: dr.arriveBy || null, travelMin: dr.travelMin == null ? null : dr.travelMin, homeBy: dr.homeBy || null, note: dr.note || '', sent: dr.sent || null };
+      arriveBy: dr.arriveBy || null, travelMin: dr.travelMin == null ? null : dr.travelMin, homeBy: dr.homeBy || null, note: dr.note || '', sent: dr.sent || null, remind: !!dr.remind };
   }
   /** Keeps the plan on screen. Called on every change and on leaving, so going back never loses it. */
   function autosave() {
@@ -1869,19 +1871,51 @@
     const plan = toPlan(dr, mo);
     db.put('plans', plan);
     S.plans = S.plans.filter((x) => x.id !== plan.id).concat(plan);
+    if (plan.remind) sendReminders(plan);
   }
+
+  // ---------- Reminders (the iPhone app only: it says it can with window.goldenHourApp.reminders) ----------
+  const canRemind = () => !!(window.goldenHourApp && window.goldenHourApp.reminders && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.goldenHour);
+  const reminderSent = new Map();   // plan id → what the phone was last asked for, so an unchanged plan isn't sent again
+  const askReminders = (id, items) => { try { window.webkit.messageHandlers.goldenHour.postMessage({ type: 'remind', id, items }); } catch { /* not in the app */ } };
+  /** Two notifications the phone keeps itself: half an hour before you leave (or as you leave, when that has passed), and when to start back. */
+  function sendReminders(plan) {
+    if (!canRemind() || !plan.times) return;
+    const t = plan.times, tz = tzOr(plan.tz), f = (ms) => timeText(ms, tz), name = plan.spot.name || 'the sunset spot', back = G.startBackBy(t, plan.walkIn);
+    const early = t.leaveBy - 30 * MIN > now();
+    const items = [
+      { at: early ? t.leaveBy - 30 * MIN : t.leaveBy, title: early ? `Leave at ${f(t.leaveBy)}` : 'Time to leave', body: `Sunset at ${name} is ${f(t.sunset)}. Be there by ${f(t.meetAt)}.` },
+      { at: back, title: 'Time to head back', body: `Start back from ${name} by ${f(back)}.` },
+    ].filter((i) => i.at > now());
+    const key = JSON.stringify(items);
+    if (reminderSent.get(plan.id) === key) return;
+    reminderSent.set(plan.id, key);
+    askReminders(plan.id, items);
+  }
+  function stopReminders(id) { reminderSent.delete(id); if (canRemind()) askReminders(id, []); }
+  /** The phone's answer. Refused means notifications are off for the app, so the plan stops saying it will remind you. */
+  function reminderAnswer(id, ok) {
+    if (ok) return;
+    reminderSent.delete(id);
+    const pl = S.plans.find((x) => x.id === id), dr = planDraft();
+    if (pl) { pl.remind = false; db.put('plans', pl); }
+    if (dr && dr.id === id) { keepFields(); dr.remind = false; render(); }
+    toast('Notifications are off. Turn them on for Golden Hour in Settings.');
+  }
+  if (window.goldenHourApp) window.goldenHourApp.answer = reminderAnswer;
   /** A plan opened and left with nothing in it is not kept. */
   function dropEmptyDraft() {
     const dr = planDraft();
     if (!dr || dr.spot.lat != null || dr.spot.name || dr.note || (dr.items || []).some((i) => i.custom)) return;
     S.plans = S.plans.filter((x) => x.id !== dr.id); db.del('plans', dr.id);
+    if (dr.remind) stopReminders(dr.id);
   }
   function openPlan(id) {
     const pl = S.plans.find((x) => x.id === id);
     if (!pl) return;
     if (S.places.some((p) => p.id === pl.placeId)) S.current = pl.placeId;
     go({ type: 'plan', draft: { id: pl.id, placeId: pl.placeId, tz: pl.tz, date: pl.date, spot: { ...pl.spot }, walkIn: pl.walkIn, start: pl.start, items: pl.items, mapImage: pl.mapImage, createdAt: pl.createdAt,
-      arriveBy: pl.arriveBy || null, travelMin: pl.travelMin == null ? null : pl.travelMin, homeBy: pl.homeBy || null, note: pl.note || '', sent: pl.sent || null, scoreAtSave: pl.scoreAtSave } });
+      arriveBy: pl.arriveBy || null, travelMin: pl.travelMin == null ? null : pl.travelMin, homeBy: pl.homeBy || null, note: pl.note || '', sent: pl.sent || null, remind: !!pl.remind, scoreAtSave: pl.scoreAtSave } });
     const p = place(pl.placeId);
     if (p) load(p).then(() => { if (planDraft()) { keepFields(); render(); } });
   }
@@ -2180,10 +2214,18 @@
       if (!window.confirm('Delete this plan?')) return;
       const id = S.view.draft.id;
       S.view = { type: 'gone' };   // nothing left to save on the way out
-      S.plans = S.plans.filter((p) => p.id !== id); await db.del('plans', id);
+      S.plans = S.plans.filter((p) => p.id !== id); await db.del('plans', id); stopReminders(id);
       if (NAV.length) back(); else { S.view = { type: 'plans' }; render(); }
     },
     'pin-here'() { locate((lat, lon) => setPin(lat, lon)); },
+    remind() {
+      keepFields();
+      const dr = planDraft();
+      dr.remind = !dr.remind;
+      if (!dr.remind) stopReminders(dr.id);
+      autosave(); render();
+      toast(dr.remind ? 'You’ll be reminded before you leave, and when to head back' : 'Reminder off');
+    },
     'start-here'() { locate((lat, lon) => { keepFields(); S.view.draft.start = { lat, lon, label: 'my location', kind: 'here' }; autosave(); render(); }); },
     'start-place'() { const p = place(S.view.draft.placeId); keepFields(); S.view.draft.start = { lat: p.lat, lon: p.lon, label: p.name, kind: 'place' }; autosave(); render(); },
     tick(el) { keepFields(); const dr = S.view.draft, items = planModel(dr).items; items[Number(el.dataset.i)].done = el.checked; items[Number(el.dataset.i)].isNew = false; dr.items = items; autosave(); render(); },

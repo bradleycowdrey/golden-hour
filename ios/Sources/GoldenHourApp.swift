@@ -2,13 +2,15 @@ import EventKit
 import EventKitUI
 import SwiftUI
 import UIKit
+import UserNotifications
 import WebKit
 
 /// Golden Hour for iPhone, first cut: the web app in a full-screen web view, so TestFlight has the same
 /// app the site serves. The site's service worker keeps it working offline once it has been opened
 /// (WKAppBoundDomains in Info.plist is what allows a service worker here). Links that leave the site
 /// (Google Maps, directions, Messages, GitHub) open in their own apps. Swiping from the left edge goes back a
-/// step, and "Add to calendar" opens Calendar's own new-event sheet.
+/// step, "Add to calendar" opens Calendar's own new-event sheet, and "Remind me" on a plan schedules notifications on
+/// the phone itself.
 @main
 struct GoldenHourApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -43,8 +45,18 @@ struct GoldenHourApp: App {
 /// Golden Hour opens upright, then turns with the phone: portrait while the first page loads and its opening plays,
 /// then landscape as well (the page lays itself out in two columns on its side). Upside down is never offered.
 @MainActor
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     static var orientations: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    /// A reminder that comes due while the app is open still shows.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         Self.orientations
@@ -67,6 +79,7 @@ final class WebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
     @Published var failed = false
     let web: WKWebView
     private var eventStore: EKEventStore?
+    private var reminderRound: [String: Int] = [:]   // plan id → its latest change, so an earlier one can't undo it
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -82,6 +95,9 @@ final class WebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         web.allowsLinkPreview = false
         web.allowsBackForwardNavigationGestures = true
         web.configuration.userContentController.add(self, name: "goldenHour")
+        // Tells the page this app can remind; without it the page doesn't offer to.
+        web.configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.goldenHourApp = { reminders: true };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.navigationDelegate = self
         web.uiDelegate = self
         web.load(URLRequest(url: Self.home))
@@ -139,11 +155,53 @@ final class WebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         webView.reload()
     }
 
+    // MARK: Messages from the page
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "goldenHour", let body = message.body as? [String: Any] else { return }
+        switch body["type"] as? String {
+        case "calendar": addToCalendar(body)
+        case "remind": remind(body)
+        default: break
+        }
+    }
+
+    // MARK: Reminders
+
+    /// Replaces a plan's reminders with the ones in the message; none turns them off. iOS asks for permission the first
+    /// time a reminder is turned on, never at launch. The page hears back whether they are set.
+    private func remind(_ body: [String: Any]) {
+        guard let id = body["id"] as? String, let items = body["items"] as? [[String: Any]] else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: (0..<4).map { "\(id)-\($0)" })
+        let round = (reminderRound[id] ?? 0) + 1
+        reminderRound[id] = round
+        guard !items.isEmpty else { return }
+        let requests = items.prefix(4).enumerated().compactMap { index, item -> UNNotificationRequest? in
+            guard let at = (item["at"] as? NSNumber)?.doubleValue, let title = item["title"] as? String else { return nil }
+            let wait = at / 1000 - Date().timeIntervalSince1970
+            guard wait > 1 else { return nil }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = item["body"] as? String ?? ""
+            content.sound = .default
+            content.threadIdentifier = id
+            return UNNotificationRequest(identifier: "\(id)-\(index)", content: content,
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false))
+        }
+        Task { @MainActor in
+            let allowed = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            guard reminderRound[id] == round else { return }
+            if allowed { for request in requests { try? await center.add(request) } }
+            _ = try? await web.callAsyncJavaScript("window.goldenHourApp && window.goldenHourApp.answer && window.goldenHourApp.answer(id, ok)",
+                                                   arguments: ["id": id, "ok": allowed], in: nil, contentWorld: .page)
+        }
+    }
+
     // MARK: Calendar
 
     /// The page asks for a calendar event; Calendar's own sheet adds it, so no access to the calendar is needed.
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "goldenHour", let body = message.body as? [String: Any], body["type"] as? String == "calendar" else { return }
+    private func addToCalendar(_ body: [String: Any]) {
         guard let start = (body["start"] as? NSNumber)?.doubleValue, let end = (body["end"] as? NSNumber)?.doubleValue, let presenter else { return }
         let store = EKEventStore()
         let event = EKEvent(eventStore: store)
