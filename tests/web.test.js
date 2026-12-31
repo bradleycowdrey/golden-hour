@@ -540,8 +540,11 @@ const server = http.createServer((req, res) => {
     await page.click('#bar [data-act="open-list"]');
     await page.fill('#q', 'Denv'); await page.waitForSelector('.result'); await page.click('.result');
     await page.waitForSelector(CUR + '.hero.skeleton[aria-busy="true"]');
+    // The places arriving redraws the page: let that happen first, so nothing below is measured on a replaced element.
+    await page.waitForSelector(CUR + '.moreplaces .srow', { timeout: 15000 });
     check(await page.locator(CUR + '.days.ghosts .day').count() === 6 && !/coming soon/i.test(await text(page, '.page[aria-current="true"]')), 'loading: a ghost for each evening, and no “Coming soon”');
-    check(await page.locator(CUR + '.g-ans').evaluate((e) => getComputedStyle(e).animationName) === 'ghost', 'loading: the ghosts are slowly animated');
+    const moving = await page.locator(CUR + '.g-ans').evaluate((e) => getComputedStyle(e).animationName);
+    check(moving === 'ghost', `loading: the ghosts are slowly animated (${moving || 'replaced while reading'})`);
     await layout(page, 'loading (phone)');
     await shot(page, 'phone-loading');
     const weekAt = () => page.locator(CUR + '.daily').evaluate((e) => e.getBoundingClientRect().top);
