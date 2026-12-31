@@ -490,7 +490,7 @@
 
   function toast(text, action, onAction) {
     const t = $('#toast');
-    t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
+    t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button" class="btn primary">${esc(action)}</button>` : ''}`;
     t.hidden = false;
     clearTimeout(toast.timer);
     if (action) $('button', t).onclick = () => { t.hidden = true; onAction(); };
@@ -2327,7 +2327,7 @@
   // ---------- The service worker: the app shell offline; a new version waits until asked ----------
   if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
     navigator.serviceWorker && navigator.serviceWorker.register('sw.js').then((reg) => {
-      const offer = (w) => toast('Update ready.', 'Reload', () => w.postMessage('skip'));
+      const offer = (w) => toast('Update ready', 'Reload', () => w.postMessage('skip'));
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
