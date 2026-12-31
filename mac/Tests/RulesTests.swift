@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 
 final class RulesTests: XCTestCase {
@@ -34,6 +35,14 @@ final class RulesTests: XCTestCase {
         XCTAssertTrue(text.contains("\r\nDESCRIPTION:Leave by 7:10\\nBring: water\r\n"))
         XCTAssertTrue(text.contains("\r\nTRIGGER:-PT30M\r\n"))
         XCTAssertNil(CalendarFile(message: ["title": "No times"]))
+    }
+
+    func testReminders() {
+        let now = Date(timeIntervalSince1970: 1000)
+        let made = Reminders.requests(id: "plan", items: [["at": 900_000.0, "title": "Passed"], ["at": 1_060_000.0, "title": "Leave at 7:12", "body": "Sunset is 8:33."], ["title": "No time"]], now: now)
+        XCTAssertEqual(made.map(\.identifier), ["plan-1"])
+        XCTAssertEqual(made.first?.content.title, "Leave at 7:12")
+        XCTAssertEqual((made.first?.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval, 60)
     }
 
     func testLongLinesFold() {

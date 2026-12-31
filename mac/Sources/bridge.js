@@ -2,11 +2,14 @@
 //  - Location: a web view on the Mac has no location of its own, so getCurrentPosition asks the app (Core Location).
 //  - The title bar takes the colour at the top of the page, darker while a sheet covers it.
 //  - The menus: window.__goldenHourMac(action) does what the page's own button for that action does.
+//  - Reminders: the page offers Remind me only to an app that says it can.
 // "Add to calendar" needs nothing here: the page already sends window.webkit.messageHandlers.goldenHour the plan.
 (function () {
   'use strict';
   if (location.host !== 'bradleycowdrey.github.io' || window.__goldenHourMac) return;
   var app = window.webkit.messageHandlers;
+
+  window.goldenHourApp = { reminders: true };   // the page then offers Remind me on a plan (web/app.js)
 
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
     getCurrentPosition: function (found, failed, options) {

@@ -34,7 +34,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/GoldenHour.entitlements
     scheme:
       testTargets: [GoldenHourMacTests]
-  # The rules that need no window: which links stay in the app, and the calendar file.
+  # The rules that need no window: which links stay in the app, the calendar file and the reminders.
   GoldenHourMacTests:
     type: bundle.unit-test
     platform: macOS
@@ -42,6 +42,7 @@ targets:
       - path: Tests
       - path: Sources/Site.swift
       - path: Sources/CalendarFile.swift
+      - path: Sources/Reminders.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bradcowdrey.goldenhour.tests

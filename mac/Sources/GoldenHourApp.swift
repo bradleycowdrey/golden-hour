@@ -1,7 +1,8 @@
 import SwiftUI
+import UserNotifications
 
 /// Golden Hour for Mac: the web app in a window of its own, as on the iPhone and Android, with what a Mac app should
-/// have around it: menus and keyboard shortcuts, the Mac's location, Calendar, the share menu, and a title bar in the
+/// have around it: menus and keyboard shortcuts, the Mac's location, Calendar, reminders, the share menu, and a title bar in the
 /// evening's colours. Links that leave the site open in their own apps.
 @main
 struct GoldenHourApp: App {
@@ -58,7 +59,17 @@ struct GoldenHourApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    /// A reminder that comes due while the app is open still shows.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 

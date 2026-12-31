@@ -56,6 +56,7 @@ enum SelfTest {
         await picture(model, "4-places")
         check("the page can share", await js(model, "return typeof navigator.share === 'function'") as? Bool == true)
         check("location comes from the Mac", await js(model, "return !/native code/.test(String(navigator.geolocation.getCurrentPosition))") as? Bool == true)
+        check("the page may offer reminders", await js(model, "return window.goldenHourApp && window.goldenHourApp.reminders") as? Bool == true)
         check("the service worker (offline)", await waitFor(model, "navigator.serviceWorker && navigator.serviceWorker.controller", seconds: 20))
         let event = CalendarFile(message: ["type": "calendar", "title": "Sunset at Sloan’s Lake", "start": 1_782_000_000_000.0, "end": 1_782_007_200_000.0, "alarm": 30])
         check("a calendar file can be written", event.flatMap { try? WebModel.write($0) } != nil)

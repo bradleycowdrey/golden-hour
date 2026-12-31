@@ -12,6 +12,7 @@ final class WebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
     @Published var sky = WebModel.ink
     let web: WKWebView
     private let location = LocationFinder()
+    private let reminders = Reminders()
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -86,6 +87,11 @@ final class WebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         switch body["type"] as? String {
         case "calendar":
             if let event = CalendarFile(message: body), let file = try? Self.write(event) { NSWorkspace.shared.open(file) } else { NSSound.beep() }
+        case "remind":
+            reminders.set(body) { [weak self] id, ok in
+                self?.web.callAsyncJavaScript("window.goldenHourApp && window.goldenHourApp.answer && window.goldenHourApp.answer(id, ok)",
+                                              arguments: ["id": id, "ok": ok], in: nil, in: .page)
+            }
         case "bar":
             if let c = (body["top"] as? String).flatMap(Site.colour) {
                 sky = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
