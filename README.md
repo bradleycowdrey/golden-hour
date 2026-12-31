@@ -124,6 +124,9 @@ again with `scripts/build-web.sh && node tests/app-store-screens.mjs`; the Tests
 and keeps them as its `app-store-screenshots` artifact. Nothing uploads them: add them on the app's page in App Store
 Connect (iPhone 6.9" Display). The app is for iPhone only, so there is no iPad set.
 
+The Mac's are `mac-1-tonight.png` to `mac-4-tomorrow.png` (2880 × 1800), on the same template:
+`scripts/build-web.sh && node tests/app-store-mac.mjs`.
+
 ## Android
 
 **Download**: [GoldenHour.apk](https://github.com/bradleycowdrey/golden-hour/releases/latest/download/GoldenHour.apk)
