@@ -13,7 +13,9 @@ leave, what to bring, and when to head home. It is in the same family as
 [Two Degrees](https://github.com/bradleycowdrey/two-degrees) and
 [Bearings](https://github.com/bradleycowdrey/bearings), and shows imperial and metric side by side.
 
-This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.14.0.
+This is **Release 1** of the plan in [docs/SPEC.md](docs/SPEC.md). Version 0.14.1.
+
+New in 0.14.1: while a city's forecast loads, slowly breathing ghosts of the page stand in its place, and nothing jumps when it arrives; the cities either side load as you swipe; sunset times are whole when a forecast can't be fetched.
 
 New in 0.14.0: Remind me, on a plan in the iPhone app: a notification half an hour before you leave, and another when it's time to head back.
 
