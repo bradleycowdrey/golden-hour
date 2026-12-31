@@ -102,6 +102,19 @@ notifications or calendar feed yet; those need native code.
 The upload needs three repository secrets (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`) and
 an app in App Store Connect with the bundle ID `com.bradcowdrey.goldenhour`.
 
+## Mac
+
+`mac/` holds the Mac app, made the same way: the web app in a window of its own, loading the published site (macOS 14 or
+later, Apple silicon and Intel). It adds what a Mac app should have: menus with shortcuts (Today ⌘1, Plans ⌘2, Places ⌘3,
+Settings ⌘,), "Use my location" through the Mac's own Location Services, Add to calendar through the Calendar app, and a
+title bar in the evening's colours. Links that leave the site open in their own apps. It runs in the App Store's
+sandbox, with access to the network and, if you allow it, your location. It has no widget or notifications yet.
+
+`.github/workflows/mac-appstore.yml` builds it, runs its unit tests and walks the real app on every change to `mac/`, and
+on `main` uploads it to App Store Connect as the macOS version of the iPhone app's record (bundle ID
+`com.bradcowdrey.goldenhour`), with the same three secrets. It never submits a version for review.
+`node scripts/make-mac-icon.mjs` draws its icon from `web/icon.svg`.
+
 ## App Store screenshots
 
 `docs/app-store/iphone-1-tonight.png` to `iphone-6-tomorrow.png` are the iPhone 6.9" App Store screenshots (1320 × 2868),

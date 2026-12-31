@@ -1,0 +1,129 @@
+name: Mac App Store
+
+# Every run, and every pull request that touches mac/, builds the Mac app, runs its unit tests, and opens the real,
+# sandboxed app on the published site to walk its welcome sheet and menus (mac/Sources/SelfTest.swift); the pictures
+# it takes are kept as the mac-selftest artifact.
+# On main, when VERSION or mac/ changes or on demand, it then uploads the app to App Store Connect, under the macOS
+# platform of the iPhone app's record (bundle ID com.bradcowdrey.goldenhour, universal purchase). It needs the same
+# secrets as ios-testflight.yml. Uploading never submits a version for review.
+on:
+  push:
+    branches: [main]
+    paths: [VERSION, "mac/**", "scripts/mac-appstore*", .github/workflows/mac-appstore.yml]
+  pull_request:
+    paths: ["mac/**", "scripts/mac-appstore*", .github/workflows/mac-appstore.yml]
+  workflow_dispatch:
+    inputs:
+      archive_signing:
+        description: "How the archive is signed before the export signs it for the Mac App Store"
+        type: choice
+        options: [development, local]
+        default: development
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode
+        run: |
+          XC="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Build and unit-test
+        working-directory: mac
+        run: |
+          xcodegen generate --quiet
+          LOG="$RUNNER_TEMP/test.log"
+          xcodebuild -project GoldenHourMac.xcodeproj -scheme GoldenHourMac -destination "platform=macOS" \
+            -derivedDataPath "$RUNNER_TEMP/dd" MARKETING_VERSION="$(tr -d '[:space:]' < ../VERSION)" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SELFTEST' test > "$LOG" 2>&1 \
+            || { grep -E "(error|fatal):" "$LOG" | sort -u | head -25 | sed 's/^/::error::/'; tail -40 "$LOG"; exit 1; }
+          grep -E "warning:.*mac/Sources|Executed .* tests" "$LOG" | sort -u
+      - name: Open the app and walk it
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug/GoldenHour.app"; OUT="$RUNNER_TEMP/selftest"; mkdir -p "$OUT"
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -A1 sandbox || true
+          "$APP/Contents/MacOS/GoldenHour" > "$OUT/report.txt" 2> "$OUT/stderr.txt" & PID=$!
+          for i in $(seq 1 180); do
+            kill -0 $PID 2>/dev/null || break
+            [ "$i" = 14 ] && { screencapture -x "$OUT/screen.png" || true; }
+            sleep 1
+          done
+          kill $PID 2>/dev/null || true
+          cat "$OUT/report.txt"; tail -5 "$OUT/stderr.txt"
+          cp ~/Library/Containers/com.bradcowdrey.goldenhour/Data/tmp/selftest-*.png "$OUT/" 2>/dev/null || echo "no pictures"
+          grep "^FAILED" "$OUT/report.txt" | sed 's/^/::error::/' || true
+          grep -q "^SELFTEST passed" "$OUT/report.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-selftest
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/selftest
+
+  upload:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # App Store Connect only accepts apps built with the 26 SDKs (Xcode 26) or later.
+    runs-on: macos-26
+    timeout-minutes: 60
+    concurrency:
+      # Shared with ios-testflight.yml, so one run never revokes the other's certificate mid-build.
+      group: app-store-signing
+      cancel-in-progress: false
+    env:
+      HAS_KEY: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - name: The App Store Connect key
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::error::Not uploaded. This needs the repository secrets ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          # The build number is the number of commits, so the whole history is needed.
+          fetch-depth: 0
+      - name: Newest Xcode
+        run: |
+          XC="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Version, build number and tools
+        run: |
+          echo "VERSION=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_ENV"
+          echo "BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyjwt[crypto]==2.9.0"
+      - name: Check App Store Connect
+        id: preflight
+        working-directory: scripts
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: '"$RUNNER_TEMP/venv/bin/python" mac-appstore-preflight.py'
+      - name: Clear old throwaway certificates and read the team
+        if: steps.preflight.outputs.skip != 'true'
+        working-directory: scripts
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" appstore_certs.py
+          TEAM="${APPLE_TEAM_ID:-}"
+          if [[ -z "$TEAM" ]]; then TEAM="$("$RUNNER_TEMP/venv/bin/python" appstore_team.py)"; fi
+          echo "::add-mask::$TEAM"
+          echo "TEAM_ID=$TEAM" >> "$GITHUB_ENV"
+      - name: Archive and upload
+        if: steps.preflight.outputs.skip != 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ARCHIVE_SIGNING: ${{ inputs.archive_signing || 'development' }}
+        run: scripts/mac-appstore.sh

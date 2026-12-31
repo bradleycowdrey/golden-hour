@@ -1,0 +1,48 @@
+# XcodeGen spec for Golden Hour on the Mac. .github/workflows/mac-appstore.yml generates GoldenHourMac.xcodeproj
+# from this (the project file itself isn't committed). The bundle ID is the iPhone app's: one App Store record,
+# two platforms (universal purchase).
+name: GoldenHourMac
+options:
+  bundleIdPrefix: com.bradcowdrey
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: YES
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  GoldenHourMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources/Assets.xcassets
+      - path: ../ios/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: GoldenHour
+        PRODUCT_BUNDLE_IDENTIFIER: com.bradcowdrey.goldenhour
+        INFOPLIST_FILE: Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Resources/GoldenHour.entitlements
+    scheme:
+      testTargets: [GoldenHourMacTests]
+  # The rules that need no window: which links stay in the app, and the calendar file.
+  GoldenHourMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: Sources/Site.swift
+      - path: Sources/CalendarFile.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bradcowdrey.goldenhour.tests
+        GENERATE_INFOPLIST_FILE: YES
