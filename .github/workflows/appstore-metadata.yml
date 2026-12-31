@@ -1,0 +1,72 @@
+name: App Store listing
+
+# Fills in the iOS or Mac version waiting to be submitted in App Store Connect: description, keywords,
+# promotional text, URLs, copyright, App Review notes, the screenshots in docs/app-store, and the
+# build, App Review's contact (the APP_REVIEW_PHONE and APP_REVIEW_EMAIL secrets, else the account's other
+# apps' contact), and the category, age rating, price and countries. Nothing is submitted unless `submit` is ticked.
+# The Mac is a second platform on the iPhone app's record, with its own version page.
+# Uses the same App Store Connect API key as the TestFlight upload. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Which version page to fill in"
+        type: choice
+        options:
+          - ios
+          - mac
+        default: ios
+      build:
+        description: "Build number to submit (empty: the newest processed build)"
+        required: false
+        default: ""
+      contact_name:
+        description: "App Review contact name"
+        required: false
+        default: "Bradley Cowdrey"
+      contact_phone:
+        description: "App Review contact phone (empty: the APP_REVIEW_PHONE secret)"
+        required: false
+        default: ""
+      contact_email:
+        description: "App Review contact email (empty: the APP_REVIEW_EMAIL secret)"
+        required: false
+        default: ""
+      skip_screenshots:
+        description: "Keep the screenshots already uploaded"
+        type: boolean
+        default: false
+      submit:
+        description: "Submit for App Review once filled in"
+        type: boolean
+        default: false
+      replace_waiting:
+        description: "First take a version that's waiting for review out of review (to give it a newer build)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill in the version page
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          PLATFORM: ${{ inputs.platform == 'mac' && 'MAC_OS' || 'IOS' }}
+          BUILD: ${{ inputs.build }}
+          CONTACT_NAME: ${{ inputs.contact_name }}
+          CONTACT_PHONE: ${{ inputs.contact_phone || secrets.APP_REVIEW_PHONE }}
+          CONTACT_EMAIL: ${{ inputs.contact_email || secrets.APP_REVIEW_EMAIL }}
+          SUBMIT: ${{ inputs.submit && '1' || '' }}
+          SKIP_SCREENSHOTS: ${{ inputs.skip_screenshots && '1' || '' }}
+          REPLACE_WAITING: ${{ inputs.replace_waiting && '1' || '' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pyjwt[crypto]==2.9.0"
+          "$RUNNER_TEMP/venv/bin/python" scripts/appstore_upload.py

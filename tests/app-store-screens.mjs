@@ -52,8 +52,8 @@ let browser, BASE;
 async function app() {
   const ctx = await browser.newContext({ viewport: { width: IPHONE.w, height: IPHONE.h }, deviceScaleFactor: IPHONE.scale, isMobile: true, hasTouch: true,
     userAgent: IPHONE.ua, colorScheme: 'dark', locale: 'en-US', timezoneId: 'America/Denver', serviceWorkers: 'block' });
-  // The iPhone app's side of the page: its message handler, which opens Calendar's own sheet.
-  await ctx.addInitScript(() => { window.webkit = { messageHandlers: { goldenHour: { postMessage() {} } } }; });
+  // The iPhone app's side of the page: its message handler, which opens Calendar's own sheet and sets reminders.
+  await ctx.addInitScript(() => { window.goldenHourApp = { reminders: true }; window.webkit = { messageHandlers: { goldenHour: { postMessage() {} } } }; });
   // The Terms already agreed to, as on a phone that has opened the app before: the pictures show the app, not its welcome sheet.
   await ctx.addInitScript(agree, AGREED);
   await ctx.route(/open-meteo\.com|openfreemap\.org|overpass|photon\.komoot/, (route) => {

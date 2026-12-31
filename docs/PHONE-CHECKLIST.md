@@ -30,6 +30,7 @@ open Places, the gear, Status, and send a screenshot of that page.
 12. Open the link you sent on the phone: the same answer, the times and "Start back by".
 13. Back in the plan, change **Be there by**, then tap **Send update**: the message starts "Changed: now…".
 14. Tap **Add to calendar**: Calendar's new-event sheet opens with the times and a 30-minute alert.
+    Tap **Remind me**: iOS asks to allow notifications, then the button says **Reminder on**.
 15. Tap **Text a friend where I'll be**: Messages opens with the place and times filled in. Cancel it.
 16. Tap **Back**, then **Plans** in the bar: the plan is there.
 17. In Plans tap **New plan**, **Somewhere else**, and search for a venue by name. It pins the venue.
