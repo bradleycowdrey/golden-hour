@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const G = window.GH;
-  const VERSION = '0.14.0';
+  const VERSION = '0.14.1';
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -502,10 +502,13 @@
   // evening's sky), Plans and Places. A day, a place and Settings open as sheets over whichever is showing.
   const scrolls = {};   // placeId → how far down its page is scrolled
   const screen = (html) => `<div class="screen"><div class="inner">${html}</div></div>`;
+  const GHOST_MS = 2800;   // one slow breath of the loading shapes, as in app.css (@keyframes ghost)
   function dyn(root) {
     for (const el of $$('[data-w]', root)) el.style.width = el.dataset.w + '%';
     for (const el of $$('[data-l]', root)) el.style.left = el.dataset.l + '%';
     for (const el of $$('[data-h]', root)) el.style.height = el.dataset.h + '%';
+    // A page redrawn while it waits (its places arriving first) carries the ghosts' slow wave on from where it was.
+    for (const el of $$('.ghosts', root)) el.style.setProperty('--gt', `-${Math.round(performance.now() % GHOST_MS)}ms`);
     for (const el of $$('[data-sky]', root)) { const [t, m, b] = el.dataset.sky.split(','); el.style.background = `linear-gradient(${t}, ${m} 60%, ${b})`; }
   }
   const viewKey = (v) => (!v ? 'today' : v.type + (v.draft && v.draft.id ? v.draft.id : '') + (v.placeId || ''));
@@ -562,6 +565,11 @@
     dyn(pg); pg.scrollTop = top;
     if (p.id === S.current) { skyOf(p); drawBanner(); introMark(pg, p.id); }
   }
+  /** The pages either side, ready to swipe to: only those with no forecast yet. */
+  function loadBeside(p) {
+    const i = S.places.indexOf(p);
+    for (const q of [S.places[i + 1], S.places[i - 1]]) if (i >= 0 && q && waiting(q) && !(DATA[q.id] && DATA[q.id].loading)) load(q).then(() => update(q));
+  }
   /** A swipe has settled on (or is passing) another place: it becomes the current one. */
   let swipeFrame = 0;
   function onSwipe(e) {
@@ -573,7 +581,7 @@
       if (!p || p.id === S.current || S.view) return;
       S.current = p.id; store.set('current', p.id);
       skyOf(p); drawBar(); drawBanner();
-      loadLogged(p).then(() => load(p)).then(() => update(p));
+      loadLogged(p).then(() => load(p)).then(() => { update(p); if (p.id === S.current) loadBeside(p); });
     });
   }
   /** Opens a place's page. From the pager it slides there; from another screen it opens on it. */
@@ -584,7 +592,7 @@
     S.current = id; store.set('current', id);
     if (S.view || S.sheet) go(null); else render();
     const p = place();
-    loadLogged(p).then(() => load(p)).then(() => update(p));
+    loadLogged(p).then(() => load(p)).then(() => { update(p); if (p.id === S.current) loadBeside(p); });
   }
 
   // ---------- Going somewhere and coming back: every screen and sheet is a step Back undoes ----------
@@ -1046,9 +1054,19 @@
     const rows = picks.filter((x) => !r || !best || x.id !== best.id).slice(0, 3);
     return `<section class="card moreplaces"><p class="eyebrow">${r ? 'More places' : 'Where to watch'}</p>${rows.length ? rows.map((x) => spotRow(x, p, null, null, null, /nearby/.test(nearText(p, x)) ? nearText(p, x) : '')).join('') : r && best ? '' : placesState(p)}${all}</section>`;
   }
+  /** Still waiting for a place's first forecast: nothing to show yet, and nothing has failed (or it is being tried again). */
+  function waiting(p) { const d = DATA[p.id] || {}; return !d.fc && (!!d.loading || !d.error); }
+  /** The answer while it is on its way: its own shapes, line for line, so nothing moves when it arrives. */
+  function ghostAnswer() {
+    const arc = `M${DIAL.cx - DIAL.r} ${DIAL.cy}A${DIAL.r} ${DIAL.r} 0 0 1 ${DIAL.cx + DIAL.r} ${DIAL.cy}`;
+    return `<div class="ghosts" aria-hidden="true"><p class="kick"><i class="ghost g-kick"></i></p>
+      <div class="dial"><svg viewBox="0 -14 320 186" focusable="false"><path class="ghost g-arc" d="${arc}" fill="none" stroke-width="10" stroke-linecap="round"/></svg><p class="hscore"><b><i class="ghost g-num"></i></b><span><i class="ghost g-of"></i></span></p></div>
+      <p class="ans"><i class="ghost g-ans"></i></p><p class="reason"><i class="ghost g-reason"></i><br><i class="ghost g-reason two"></i></p><p class="atimes"><i class="ghost g-times"></i></p></div>`;
+  }
   /** The week: one column per evening, and nothing else. Another date and sharing the week are in a day's sheet. */
   function weekCard(p, evs, focus) {
     const rated = evs.some((e) => e.rating);
+    if (!rated && waiting(p)) return `<section class="daily" aria-hidden="true"><div class="days cols ghosts">${evs.filter((e) => e.day <= 5).map((e) => `<div class="day"><span class="d">${esc(e.day === 0 ? 'Today' : dayName(e.date))}</span><span class="pillar ghost"></span><span class="ic"><i class="ghost g-ic"></i></span></div>`).join('')}</div></section>`;
     return `<section class="daily" aria-label="The evenings ahead"><div class="days${rated ? ' cols' : ''}">${evs.filter((e) => (rated ? e.rating || e.times.state === 'none' : e.day <= 5)).map((e) => dayRow(e, p, focus)).join('')}</div></section>`;
   }
 
@@ -1064,11 +1082,11 @@
     const upd = updatedLine(p);
     if (ev.times.state === 'none') hero = `<section class="hero">${head}<p class="none">No sunset here on this date</p><p class="reason">${ev.times.polar === 'day' ? 'The sun stays up all night.' : 'The sun stays below the horizon.'}</p></section>`;
     else if (r) hero = `<section class="hero answer v-${r.verdict}" aria-label="${esc(spokenAnswer(ev, p, evs, true))}">${head}${answerBlock(ev, p, evs, true)}${/stale/.test(upd) ? upd : ''}</section>`;
+    else if (waiting(p)) hero = `<section class="hero skeleton" aria-busy="true">${head}<p class="sr">Loading the forecast for ${esc(p.name)}</p>${ghostAnswer()}</section>`;
     else if (d.error) hero = `<section class="hero">${head}<p class="none">${d.error === 'ceiling' ? 'Fresh forecast tomorrow' : 'Forecast on its way'}</p>
       <p class="atimes"><b>Sunset ${esc(timeText(ev.times.sunset, p.tz))}</b> · be there by ${esc(timeText(ev.times.bestStart - 20 * MIN, p.tz))}</p>
       <div class="cta"><button type="button" class="btn white" data-act="retry">Try again</button></div></section>`;
-    else if (d.fc) hero = `<section class="hero">${head}<p class="none">Forecast coming soon</p></section>`;
-    else hero = `<section class="hero skeleton" aria-busy="true">${head}<div class="bone" data-w="40"></div><div class="bone" data-w="60"></div><div class="bone" data-w="50"></div></section>`;
+    else hero = `<section class="hero">${head}<p class="none">Forecast coming soon</p></section>`;
 
     const warns = r ? r.warnings.map((w) => `<div class="warn" role="note">${ICON.warn}<span>${esc(w.text)}</span></div>`).join('') : '';
     const sample = p.sample ? `<section class="card ask"><p>This is a sample forecast. Add where you are for the real one.</p><button type="button" class="btn white" data-act="add-place">Add my place</button></section>` : '';
@@ -1218,8 +1236,8 @@
     const d = `<span class="d">${esc(short)}</span>`;
     const st = ev.times;
     const sunset = st.sunset == null ? '' : esc(timeText(st.sunset, p.tz));
-    if (ev.times.state === 'none') return `<div class="day none">${d}<span class="why">No sunset here on this date</span><span class="hi"></span></div>`;
-    if (!ev.rating) return `<div class="day none">${d}<span class="why">${ev.day > 5 ? 'Forecast soon' : 'Coming soon'}</span><span class="hi"><span>Sunset ${sunset}</span></span></div>`;
+    if (ev.times.state === 'none') return `<div class="day none">${d}<span class="why">No sunset here on this date</span></div>`;
+    if (!ev.rating) return `<div class="day none">${d}<span class="hi">Sunset ${sunset}</span></div>`;
     const r = ev.rating, out = r.tier === 'outlook';
     const [t, m, b] = skyFor(r);
     return `<button type="button" class="day v-${r.verdict}${out ? ' outlook' : ''}${ev.date === focus ? ' focus' : ''}" data-act="day" data-date="${ev.date}" data-place="${esc(p.id)}" aria-label="${esc(label)}. ${esc(answerShort(r))}. ${esc(r.reason)}">${d}
@@ -2440,7 +2458,7 @@
     render();
     await loadLogged(p); await load(p);
     update(p);
-    for (const q of S.places) if (q !== p && Math.abs(S.places.indexOf(q) - S.places.indexOf(p)) === 1) load(q).then(() => update(q));   // the pages either side, ready to swipe to
+    loadBeside(p);
   }
   window.addEventListener('hashchange', () => { if (!welcome && location.hash.startsWith('#p=')) openShared(location.hash); });
   window.__gh = { S, DATA, settings, render, db, card: () => sunsetCard(place(), shownEvening(place())) };   // read by tests/web.test.js

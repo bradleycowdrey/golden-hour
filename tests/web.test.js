@@ -70,6 +70,7 @@ const server = http.createServer((req, res) => {
           const q = url.searchParams.get('name').toLowerCase();
           return json({ results: [DENVER, BOULDER, TROMSO].filter((c) => c.name.toLowerCase().startsWith(q) || (q.startsWith('trom') && c === TROMSO)) });
         }
+        while (net.forecast === 'hold' && /^(api|air-quality-api)\./.test(url.hostname)) await new Promise((r) => setTimeout(r, 50));
         if (url.hostname === 'api.open-meteo.com') return net.forecast === 'ok' ? json(forecastBody(url)) : route.abort();
         if (url.hostname === 'air-quality-api.open-meteo.com') return net.forecast === 'ok' ? json(airBody()) : route.abort();
         if (url.hostname === 'archive-api.open-meteo.com') return json(archiveBody());
@@ -109,7 +110,7 @@ const server = http.createServer((req, res) => {
     await page.waitForSelector('.result');
     const name = (await page.locator('.result .n').first().innerText()).trim();
     await page.click('.result');
-    await page.waitForFunction((n) => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === n && document.querySelector('.page[aria-current="true"] .hero .ans, .page[aria-current="true"] .hero .none'); }, name);
+    await page.waitForFunction((n) => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === n && document.querySelector('.page[aria-current="true"] .hero.answer .ans, .page[aria-current="true"] .hero .none'); }, name);
   }
   /** Checks that hold on every screen: nothing scrolls sideways, no text under 13px, buttons big enough. */
   async function layout(page, what) {
@@ -209,7 +210,7 @@ const server = http.createServer((req, res) => {
   {
     const { page, context } = await open();
     check((await text(page, CUR + '.hero h2')).includes('Sample'), 'first run: a sample town, labelled Sample');
-    check(/^(Go tonight|Tonight looks promising|Go \w+|\w+ looks promising|Best chance \w+)$/.test((await text(page, CUR + '.hero .ans')).trim()), 'first run: the top of the page is the answer in words');
+    check(/^(Go tonight|Tonight looks promising|Go \w+|\w+ looks promising|Best chance \w+)$/.test((await text(page, CUR + '.hero.answer .ans')).trim()), 'first run: the top of the page is the answer in words');
     check(/Sunset \d+:\d\d/.test(norm(await text(page, CUR + '.hero .atimes'))), 'first run: one time under it');
     check(/^\d\.\d\s+of 5$/.test(norm(await text(page, CUR + '.hero .hscore')).trim()) && await page.locator(CUR + '.hero .dial .arc').count() === 1 && await page.locator(CUR + '.hero .stars').count() === 0, 'the score sits beside the answer, on one line, with no stars');
     check(net.calls.length === 0, 'first run: nothing is fetched until a place is chosen');
@@ -247,7 +248,7 @@ const server = http.createServer((req, res) => {
     check(await page.locator('.page').count() === 1 && !(await text(page, CUR + '.hero h2')).includes('Sample'), 'adding a place replaces the sample');
     const nextDay = [1, 2, 3, 4, 5].find((d) => expectedDenver(d).rating.verdict === 'go'), next = expectedDenver(nextDay);
     const nextName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', weekday: 'long' }).format(next.times.sunset);
-    check((await text(page, CUR + '.hero .ans')).trim() === `Go ${nextName}`, `a washout tonight: the top says when to go instead (“Go ${nextName}”)`);
+    check((await text(page, CUR + '.hero.answer .ans')).trim() === `Go ${nextName}`, `a washout tonight: the top says when to go instead (“Go ${nextName}”)`);
     check(!/Not tonight|Skip|Quiet/.test(await text(page, CUR + '.hero')), 'and nothing on the top says not to go');
     check((await text(page, CUR + '.hero .when')).startsWith(nextName), 'the date under the place is that evening’s');
     check((await text(page, CUR + '.hero .reason')).trim() === next.rating.reason, 'with that evening’s reason');
@@ -261,7 +262,7 @@ const server = http.createServer((req, res) => {
     await page.click(CUR + 'button.day >> nth=0');
     await page.waitForSelector('#sheet .ans');
     check((await text(page, '#sheet .ans')).trim() === 'Quiet tonight' && (await text(page, '#sheet .reason')).trim().endsWith(`${nextName} looks better.`), 'tonight’s sheet: “Quiet tonight”, and the better evening named');
-    check((await text(page, CUR + '.hero .ans')).trim() === `Go ${nextName}`, 'and the page underneath has not moved');
+    check((await text(page, CUR + '.hero.answer .ans')).trim() === `Go ${nextName}`, 'and the page underneath has not moved');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#sheetback', { state: 'hidden' });
     skipState = await context.storageState({ indexedDB: true });
@@ -278,7 +279,7 @@ const server = http.createServer((req, res) => {
     await page.waitForTimeout(150);
     const exp = expectedDenver(0, 3), r = exp.rating;
     check(r.verdict === 'go', 'the stand-in forecast makes 23 June a Go');
-    check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight' && (await text(page, CUR + '.hero .reason')).trim() === r.reason, 'the answer and its reason are the core’s for the same forecast');
+    check((await text(page, CUR + '.hero.answer .ans')).trim() === 'Go tonight' && (await text(page, CUR + '.hero .reason')).trim() === r.reason, 'the answer and its reason are the core’s for the same forecast');
     const pickT = G.eveningTimes(G.solarNoonGuess(2026, 6, 23, OSM[0].lon), OSM[0].lat, OSM[0].lon);   // the place on top: its own times, as its plan shows
     check(norm(await text(page, CUR + '.hero .atimes')) === `Sunset ${fmt(pickT.sunset)} · be there by ${fmt(pickT.bestStart - 20 * MIN)}`, 'one time: sunset, and be there by 20 minutes before the best light');
     const steps = norm(await text(page, CUR + '.todayev'));
@@ -319,7 +320,7 @@ const server = http.createServer((req, res) => {
     check((await text(page, '#sheet .ans')).trim().split(' ')[0] === answerOf(expectedDenver(2, 3).rating, 'x').split(' ')[0], 'the arrows step to the next evening');
     await page.goBack();
     await page.waitForSelector('#sheetback', { state: 'hidden' });
-    check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'Back closes the sheet, and Today is as it was');
+    check((await text(page, CUR + '.hero.answer .ans')).trim() === 'Go tonight', 'Back closes the sheet, and Today is as it was');
     // Any date, months ahead, from a day's sheet
     await page.click(CUR + 'button.day >> nth=0');
     await page.waitForSelector('#sheet #anyDate');
@@ -488,7 +489,7 @@ const server = http.createServer((req, res) => {
     await page.waitForSelector('#sheet .spothero');
     const know = await text(page, '#sheet');
     check(/Parking nearby\./.test(know) && !/oilet/i.test(know) && /Bring a light for the walk back/.test(know) && /Photos and reviews on Google Maps/.test(know), 'a place opens as a sheet: parking when the map lists it, “Bring a light for the walk back”, and Google Maps for photos');
-    check(await page.locator('#bar').count() === 1 && (await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'over the page, which stays where it was');
+    check(await page.locator('#bar').count() === 1 && (await text(page, CUR + '.hero.answer .ans')).trim() === 'Go tonight', 'over the page, which stays where it was');
     await layout(page, 'place sheet (phone)');
     await shot(page, 'phone-place');
     await page.click('#sheet [data-act="spot-plan"]');
@@ -533,6 +534,29 @@ const server = http.createServer((req, res) => {
 
   // ---------- 7. When things fail: each state says so, and Try again works ----------
   {
+    // The forecast is slow: ghosts of the answer and the week stand where the real ones will, and nothing moves when they come.
+    net.forecast = 'hold';
+    const { page, context } = await open({ time: GO });
+    await page.click('#bar [data-act="open-list"]');
+    await page.fill('#q', 'Denv'); await page.waitForSelector('.result'); await page.click('.result');
+    await page.waitForSelector(CUR + '.hero.skeleton[aria-busy="true"]');
+    // The places arriving redraws the page: let that happen first, so nothing below is measured on a replaced element.
+    await page.waitForSelector(CUR + '.moreplaces .srow', { timeout: 15000 });
+    check(await page.locator(CUR + '.days.ghosts .day').count() === 6 && !/coming soon/i.test(await text(page, '.page[aria-current="true"]')), 'loading: a ghost for each evening, and no “Coming soon”');
+    const moving = await page.locator(CUR + '.g-ans').evaluate((e) => getComputedStyle(e).animationName);
+    check(moving === 'ghost', `loading: the ghosts are slowly animated (${moving || 'replaced while reading'})`);
+    await layout(page, 'loading (phone)');
+    await shot(page, 'phone-loading');
+    const weekAt = () => page.locator(CUR + '.daily').evaluate((e) => e.getBoundingClientRect().top);
+    const before = await weekAt();
+    net.forecast = 'ok';
+    await page.waitForSelector(CUR + '.hero.answer .ans span', { timeout: 15000 });
+    const moved = Math.abs(await weekAt() - before);
+    check(moved < 30 && await page.locator(CUR + '.ghost').count() === 0, `the forecast takes the ghosts’ place, and the week stays put (moved ${Math.round(moved)}px)`);
+    reset();
+    await context.close();
+  }
+  {
     // The forecast is down from the start: the sunset time and the places still show.
     net.forecast = 'down';
     const { page, context } = await open({ time: GO });
@@ -541,19 +565,21 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => /Forecast on its way/.test((document.querySelector('.page[aria-current="true"] .hero') || {}).textContent || ''), null, { timeout: 20000 });
     const t0 = pickTimesOn(0);
     check(norm(await text(page, CUR + '.hero .atimes')).includes(`Sunset ${fmt(t0.sunset)}`) && await page.locator(CUR + '[data-act="retry"] >> nth=0').isVisible(), 'forecast down: “Forecast on its way”, still gives the sunset time, and offers Try again');
+    const inside = await page.evaluate(() => { const c = document.querySelector('.page[aria-current="true"] .daily').getBoundingClientRect(); return Array.from(document.querySelectorAll('.page[aria-current="true"] .day .hi')).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.left >= c.left && b.right <= c.right; }); });
+    check(inside.length === 6 && inside.every(Boolean), 'forecast down: each day’s sunset time is whole, inside the card');
     await page.waitForSelector(CUR + '.moreplaces .srow', { timeout: 15000 });
     check((await page.locator(CUR + '.moreplaces .srow .n').allInnerTexts()).map((t) => t.trim()).includes('Inspiration Point'), 'forecast down: the places still load');
     await shot(page, 'phone-forecast-down');
     net.forecast = 'ok';
     await page.click(CUR + '[data-act="retry"] >> nth=0');
-    await page.waitForSelector(CUR + '.hero .ans', { timeout: 15000 });
-    check((await text(page, CUR + '.hero .ans')).trim() === 'Go tonight', 'Try again brings the answer');
+    await page.waitForSelector(CUR + '.hero.answer .ans', { timeout: 15000 });
+    check((await text(page, CUR + '.hero.answer .ans')).trim() === 'Go tonight', 'Try again brings the answer');
     // Then it goes down again, seven hours later: the last forecast stays, marked.
     net.forecast = 'down';
     await page.clock.setFixedTime(new Date(GO + 7 * HOUR + 5 * MIN));
     await page.click(CUR + '[data-act="retry"] >> nth=0');
     await page.waitForFunction(() => /Try again/.test((document.querySelector('.page[aria-current="true"] .upd.stale') || {}).textContent || ''), null, { timeout: 20000 });
-    check(/^Updated 7 h ago · Try again$/.test(norm(await text(page, CUR + '.upd')).trim()) && await page.locator(CUR + '.hero .ans').isVisible(), 'a failed refresh keeps the last forecast, marked “Updated 7 h ago · Try again”');
+    check(/^Updated 7 h ago · Try again$/.test(norm(await text(page, CUR + '.upd')).trim()) && await page.locator(CUR + '.hero.answer .ans').isVisible(), 'a failed refresh keeps the last forecast, marked “Updated 7 h ago · Try again”');
     await shot(page, 'phone-stale');
     // Status says what failed.
     await page.click(CUR + '[data-act="settings"]');
@@ -633,7 +659,7 @@ const server = http.createServer((req, res) => {
     const { page, context } = await open({ geo: { latitude: 39.7392, longitude: -104.9903 }, time: GO });
     await page.click('#bar [data-act="open-list"]');
     await page.click('[data-act="locate"]');
-    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero.answer .ans'), null, { timeout: 15000 });
     check((await text(page, CUR + '.hero h2')).trim() === 'Denver', 'Use my location adds where you are');
     await addPlace(page, 'Bould');
     await page.click('#bar [data-act="open-list"]');
@@ -727,7 +753,7 @@ const server = http.createServer((req, res) => {
     await page.click('#howWasIt [data-act="rate"][data-v="0"]');
     await page.waitForSelector('#howWasIt', { state: 'detached' });
     await page.reload();
-    await page.waitForSelector(CUR + '.hero .ans', { timeout: 15000 });
+    await page.waitForSelector(CUR + '.hero.answer .ans', { timeout: 15000 });
     await page.waitForTimeout(400);
     check(await page.locator('#howWasIt').count() === 0, '“I missed it” puts it away for good');
     await page.click(CUR + '[data-act="settings"]');
@@ -777,7 +803,7 @@ const server = http.createServer((req, res) => {
     await page.reload();
     await context.setOffline(true);
     await page.reload();
-    await page.waitForSelector('.hero .ans');
+    await page.waitForSelector('.hero.answer .ans');
     check((await text(page, '.hero h2')).includes('Sample'), 'service worker: the app opens offline');
     await context.close();
   }
@@ -791,7 +817,7 @@ const server = http.createServer((req, res) => {
     const { page, context } = await open({ geo: EXACT, time: GO });
     await page.click('#bar [data-act="open-list"]');
     await page.click('[data-act="locate"]');
-    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero.answer .ans'), null, { timeout: 15000 });
     await page.waitForFunction(() => window.__gh.S.places[0].normals);
     await waitPlaces(page);
     await page.waitForTimeout(1500);
@@ -810,7 +836,7 @@ const server = http.createServer((req, res) => {
     check(!/39\.741|104\.987/.test(everything) && (everything.match(/-?\d+\.\d{3,}/g) || []).length === 0, 'and nothing sent, in the words or the link, holds a finer position');
     const here = G.decodePlace(linkOf(sent[0]).split('#l=')[1]);
     check(G.distance(EXACT.latitude, EXACT.longitude, here.lat, here.lon) > 100, `the point in the link is ${Math.round(G.distance(EXACT.latitude, EXACT.longitude, here.lat, here.lon))} m from where they stood`);
-    const senderAnswer = [await text(page, CUR + '.hero .ans'), await text(page, CUR + '.hero .hscore'), await text(page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
+    const senderAnswer = [await text(page, CUR + '.hero.answer .ans'), await text(page, CUR + '.hero .hscore'), await text(page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
     // A plan from here: its link, its calendar entry and both messages carry the venue, and nothing of where it starts.
     await page.click(CUR + '.pick [data-act="plan-new"]');
     await openEdit(page);
@@ -845,7 +871,7 @@ const server = http.createServer((req, res) => {
     // The friend opens the link on a phone that has never seen the place.
     from = net.calls.length;
     const friend = await open({ time: GO, hash: '#' + linkOf(sent[0]).split('#')[1] });
-    await friend.page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Denver' && document.querySelector('.page[aria-current="true"] .hero .ans'); }, null, { timeout: 15000 });
+    await friend.page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Denver' && document.querySelector('.page[aria-current="true"] .hero.answer .ans'); }, null, { timeout: 15000 });
     await friend.page.waitForFunction(() => window.__gh.S.places[0].normals);
     await waitPlaces(friend.page);
     await friend.page.waitForTimeout(300);
@@ -853,7 +879,7 @@ const server = http.createServer((req, res) => {
     check(theirs.length === 1 && theirs[0].join('|') === '39.74,-104.99|Denver|39.74|-104.99|false' && /Denver added/.test(await text(friend.page, '#toast')), 'the friend gets the place, at the rounded point, and their phone never holds the finer one');
     const friendAsked = forecasts(net.calls.slice(from));
     check(JSON.stringify(friendAsked) === JSON.stringify(asked), 'the friend’s phone asks for the very same forecast, air, usual temperatures and places as the sender’s did');
-    const friendAnswer = [await text(friend.page, CUR + '.hero .ans'), await text(friend.page, CUR + '.hero .hscore'), await text(friend.page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
+    const friendAnswer = [await text(friend.page, CUR + '.hero.answer .ans'), await text(friend.page, CUR + '.hero .hscore'), await text(friend.page, CUR + '.pick .srow .n')].map((t) => norm(t).replace(/\s+/g, ' ').trim()).join(' / ');
     check(friendAnswer === senderAnswer, `and shows the same answer, score and place to watch from (${friendAnswer})`);
     check(await friend.page.evaluate(() => location.hash) === '', 'the link is taken out of the address once it has been opened');
     await friend.context.close();
@@ -886,9 +912,9 @@ const server = http.createServer((req, res) => {
     const { page, context } = await open({ geo: { latitude: 39.7412345, longitude: -104.9871234 }, time: GO });
     await page.click('#bar [data-act="open-list"]');
     await page.click('[data-act="locate"]');
-    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero.answer .ans'), null, { timeout: 15000 });
     await page.goto(BASE + '?again#l=' + G.encodePlace({ name: 'Denver', lat: DENVER.latitude, lon: DENVER.longitude, tz: 'America/Denver' }));
-    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero .ans'), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.page[aria-current="true"] .hero.answer .ans'), null, { timeout: 15000 });
     const list = await page.evaluate(() => window.__gh.S.places.map((p) => [p.id, p.lat, p.lon, p.here].join('|')));
     check(list.join(' ; ') === 'here|39.7412345|-104.9871234|true', 'a link to where you already are opens your own place, which stays exactly where it was');
     await context.close();
@@ -981,7 +1007,7 @@ const server = http.createServer((req, res) => {
     await page.bringToFront();
     await page.focus('#sheet [data-act="agree"]');
     await page.keyboard.press('Enter');
-    await page.waitForSelector(CUR + '.hero .ans');
+    await page.waitForSelector(CUR + '.hero.answer .ans');
     const kept = await page.evaluate(TERMS_KEPT);
     check(kept && kept.v === G.TERMS_VERSION && kept.v === '2026-12' && Math.abs(kept.at - NOON) < 1000, `Continue remembers the agreement: gh.terms = {"v":"${kept && kept.v}","at":…}`);
     check(await page.locator('#sheetback').isHidden() && await page.locator('#sheet').count() === 0 && !(await page.evaluate(() => document.querySelector('#app').hasAttribute('inert') || document.querySelector('#toast').hasAttribute('inert'))), 'the sheet is gone and the app is switched back on');
@@ -989,7 +1015,7 @@ const server = http.createServer((req, res) => {
     await page.click(CUR + '[data-act="add-place"]');
     check(await page.locator('#q').isVisible(), 'and works');
     await page.reload();
-    await page.waitForSelector(CUR + '.hero .ans');
+    await page.waitForSelector(CUR + '.hero.answer .ans');
     check(await page.locator('#sheet').count() === 0, 'opened again, it does not ask again');
     await page.click(CUR + '[data-act="settings"]');
     check(await page.locator('#sheet .foot a[href="https://bradcowdrey.com/legal"]').innerText() === 'Terms and privacy', 'the Terms link in Settings is still there');
@@ -1033,7 +1059,7 @@ const server = http.createServer((req, res) => {
     const link = 'l=' + G.encodePlace({ name: 'Boulder', lat: BOULDER.latitude, lon: BOULDER.longitude, tz: 'America/Denver' });
     const spot = 's=' + G.encodeSpot({ name: 'Linger', lat: 39.7597, lon: -105.0113, cat: 'dining', kind: 'Restaurant', effort: 'low' });
     for (const [what, hash, arrived] of [
-      ['a shared place', link, async (page) => { await page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Boulder' && document.querySelector('.page[aria-current="true"] .hero .ans'); }, null, { timeout: 15000 }); return (await text(page, CUR + '.hero .ans')).trim() === 'Go tonight'; }],
+      ['a shared place', link, async (page) => { await page.waitForFunction(() => { const h = document.querySelector('.page[aria-current="true"] .hero h2'); return h && h.textContent.trim() === 'Boulder' && document.querySelector('.page[aria-current="true"] .hero.answer .ans'); }, null, { timeout: 15000 }); return (await text(page, CUR + '.hero.answer .ans')).trim() === 'Go tonight'; }],
       ['a shared plan', sharedUrl.split('#')[1], async (page) => { await page.waitForSelector('.timeline'); await page.waitForFunction(() => document.querySelector('.planans'), null, { timeout: 15000 }); return (await text(page, '.hero h2')).trim() === 'Inspiration Point' && /shared with you/.test(await text(page, '.hero')); }],
       ['a shared place to watch from', spot, async (page) => { await page.waitForSelector('#sheet .spothero'); return (await text(page, '#sheet .spothero h2')).trim() === 'Linger' && /Shared with you/.test(await text(page, '#sheet .spothero')); }],
     ]) {
