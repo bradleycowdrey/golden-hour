@@ -111,7 +111,11 @@ again with `scripts/build-web.sh && node tests/app-store-screens.mjs`; the Tests
 and keeps them as its `app-store-screenshots` artifact. Nothing uploads them: add them on the app's page in App Store
 Connect (iPhone 6.9" Display). The app is for iPhone only, so there is no iPad set.
 
-## Android (Google Play closed test)
+## Android
+
+**Download**: [GoldenHour.apk](https://github.com/bradleycowdrey/golden-hour/releases/latest/download/GoldenHour.apk)
+(Android 8 or later). Open the file on your phone to install it, and allow your browser to install apps if asked.
+A copy from Google Play is signed by Google with a different key, so to switch between the two, uninstall one first.
 
 `android/` holds the Android app, made the same way: the web app in a full-screen web view, loading the
 published site, between status and navigation bars that take the page's colours. Back goes back a step in the
@@ -121,7 +125,8 @@ asks for approximate location only when tapped. It has no widget or notification
 
 `.github/workflows/android.yml` builds and unit-tests it on every change. With the upload key in four
 repository secrets (`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`) it also builds the signed release, and runs on `main` started by hand or by a change
+`ANDROID_KEY_PASSWORD`) it also builds the signed release, and on `main` publishes it as `GoldenHour.apk` on
+the GitHub release for `VERSION` (never replacing one already there). Runs on `main` started by hand or by a change
 to `VERSION` send it to Google Play's closed test (package `com.bradcowdrey.goldenhour`, coming soon to
 testers). The store listing and Play Console steps are in [docs/play/README.md](docs/play/README.md).
 
