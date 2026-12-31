@@ -219,7 +219,6 @@ table.cmp td button:hover { background: var(--fill-strong); }
 .rate button small { display: block; font-size: 13px; font-weight: 400; color: var(--t70); }
 .rate button:hover { background: var(--fill-strong); }
 
-.skeleton .bone { height: 18px; border-radius: 9px; background: rgba(255,255,255,.14); margin: 10px auto; }
 .foot { font-size: 13px; color: var(--t85); line-height: 1.55; }
 .foot a { text-decoration: underline; }
 .foot p + p { margin-top: 8px; }
@@ -249,8 +248,13 @@ table.cmp td button:hover { background: var(--fill-strong); }
 .lrow .rt .big { font-size: 30px; font-weight: 500; line-height: 1; letter-spacing: -.02em; }
 .lrow .rt .v { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
 .lrow .rt .v svg { width: 15px; height: 15px; }
-.toast { position: fixed; left: 50%; bottom: calc(var(--tabs-h) + 18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 14px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 600; box-shadow: 0 6px 24px rgba(0,0,0,.4); display: flex; gap: 12px; align-items: center; }
-.toast button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 980px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; }
+/* A message over the page: a card like the others, more solid because it floats over them. Its button, when it has
+   one (Reload, for an update), is the app's gold one. */
+.toast { position: fixed; left: 50%; bottom: calc(var(--tabs-h) + 18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 16px;
+  width: max-content; max-width: calc(100% - 32px); padding: 14px 20px; border-radius: var(--radius); background: rgba(36,27,46,.94); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4);
+  color: var(--text); font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 10px 30px rgba(10,6,20,.4); }
+.toast:has(.btn) { padding: 10px 10px 10px 20px; border-radius: 980px; }
+.toast .btn { flex: none; min-height: 44px; padding: 0 18px; font-size: 15px; box-shadow: none; }
 
 /* Two columns from 900px: the evening on the left, its details on the right. */
 @media (min-width: 900px) {
@@ -1134,3 +1138,27 @@ button, .btn, .day, .srow { -webkit-user-select: none; user-select: none; -webki
 .daily { padding: 4px 6px; border-radius: var(--radius); background: rgba(12,8,20,.42); }
 /* The trademark mark beside the app's name. */
 .tm { position: relative; top: -.15em; margin-left: 1px; font-size: .55em; font-weight: 600; vertical-align: super; line-height: 0; }
+/* The evenings with no forecast (it failed, or hasn't opened): the day on the left, its sunset on the right. */
+.days:not(.cols) .day.none { grid-template-columns: auto minmax(0, 1fr); padding: 4px 12px; }
+.days:not(.cols) .day.none:first-child { border-top: 0; }
+.days:not(.cols) .day.none .hi, .days:not(.cols) .day.none .why { grid-column: 2; display: block; text-align: right; font-size: 15px; color: var(--t85); }
+/* Loading: ghosts of the answer and the week, standing where the real ones will, brightening and dimming in a slow
+   wave down the page and across the days (app.js, ghostAnswer and GHOST_MS). Still when motion is reduced. */
+.ghost { display: inline-block; max-width: 100%; border-radius: 8px; background: rgba(255,255,255,.2); vertical-align: middle; animation: ghost 2.8s ease-in-out infinite; animation-delay: calc(var(--gd, 0ms) + var(--gt, 0ms)); }
+@keyframes ghost { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.ghosts .kick { min-height: 22px; }
+.g-kick { width: 128px; height: 16px; }
+.hero .dial .g-arc { background: none; stroke: rgba(255,255,255,.2); --gd: -2650ms; }
+.g-num { width: 1.37em; height: .74em; border-radius: 16px; --gd: -2500ms; }
+.g-of { width: 40px; height: 12px; --gd: -2500ms; }
+.g-ans { width: 212px; height: .8em; border-radius: 10px; --gd: -2350ms; }
+.g-reason { width: 264px; height: 14px; --gd: -2200ms; }
+.g-reason.two { width: 168px; }
+.g-times { width: 230px; height: 14px; --gd: -2050ms; }
+.g-ic { width: 26px; height: 26px; border-radius: 50%; }
+.days.cols.ghosts .pillar { background: rgba(255,255,255,.2); }
+.days.ghosts .ghost { --gd: -1900ms; }
+.days.ghosts .day:nth-child(2) .ghost { --gd: -1750ms; } .days.ghosts .day:nth-child(3) .ghost { --gd: -1600ms; }
+.days.ghosts .day:nth-child(4) .ghost { --gd: -1450ms; } .days.ghosts .day:nth-child(5) .ghost { --gd: -1300ms; }
+.days.ghosts .day:nth-child(6) .ghost { --gd: -1150ms; }
+@media (hover: hover) { .days.cols.ghosts .day:hover { background: none; } }
